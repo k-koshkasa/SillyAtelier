@@ -2,14 +2,15 @@
 
 Engineering log of what changed in each release and audit round, newest first.
 
-## Unreleased
+## 1.21.1
 
 ### Fixed
 - Character LoRA block: the character editor popup is a fixed-height flex
   column; the block's `overflow: hidden` (rounded corners) zeroed its
   automatic minimum size, so the column crushed it to a ~0px slit and the
   drawer never expanded. `flex-shrink: 0` pins it. Broken since the v1.19.0
-  folio restyle; verified live in the character editor.
+  folio restyle; verified live in the character editor. Regression test in
+  the style contract (test count: 460).
 
 ## 1.21.0
 
