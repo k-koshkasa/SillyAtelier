@@ -185,7 +185,7 @@ export function createCharloraEditor(options) {
                         <span>LoRA file path</span>
                         <input type="text" class="k2a-input charlora-path" data-index="${index}"
                             value="${esc(entry.path || '')}"
-                            placeholder="C:\\ComfyUI\\models\\loras\\chars\\anna.safetensors">
+                            placeholder="<ComfyUI>/models/loras/chars/anna.safetensors">
                     </label>
                     <label class="k2a-field">
                         <span>Trigger keyword</span>

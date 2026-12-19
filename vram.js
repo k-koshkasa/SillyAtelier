@@ -36,16 +36,15 @@
  *   8. When the wake had no slot to restore (the resident is not llama-server
  *      — e.g. Basalt behind llama-swap, whose /slots/0 404s), the model is
  *      booted through /upstream/<llm>/health and then *verified*: Basalt
- *      answers /health 200 while its model is still lazy-unloaded (measured
- *      2026-12-16), so "the wake answered" is not "the LLM is back". The
- *      resident's own address is probed for /v1/status, and a loaded:false
- *      Basalt gets the POST /v1/load the Basalt engine path issues on its own.
- *      The load names the model Basalt was actually serving — captured from
- *      its /v1/status while it was still warm — because /running reports the
+ *      answers /health 200 while its model is still lazy-unloaded, so "the
+ *      wake answered" is not "the LLM is back". The resident's own address
+ *      is probed for /v1/status, and a loaded:false Basalt gets the
+ *      POST /v1/load the Basalt engine path issues on its own. The load
+ *      names the model Basalt was actually serving — captured from its
+ *      /v1/status while it was still warm — because /running reports the
  *      canonical entry name, and an entry's aliases are separate models in
- *      Basalt's registry: loading the entry name back hot-swaps the wrong
- *      model in (measured 2026-12-16: entry Qwen4-35B-A3B restored over the
- *      chat's RPBizkit). Without that leg the picture's handoff leaves the
+ *      Basalt's registry: loading the entry name back can hot-swap a
+ *      different alias in. Without that leg the picture's handoff leaves the
  *      VRAM slot empty and the next chat turn pays the full weight load.
  *
  * Basalt (`engine: 'basalt'`, `basalt_url`, optional `basalt_model` /
@@ -457,12 +456,11 @@ export function createVramHandoff({
             // The configured URL does not answer as Basalt. Basalt may sit
             // behind a llama-swap front: /running names every resident model's
             // real proxy, and that proxy is Basalt's own API. This discovery
-            // exists for the drift measured on 2026-12-16: Basalt moved to its
-            // own port under llama-swap, the panel kept the old one, every
-            // /v1/status probe hit llama-swap's plain-text 404, and every image
-            // rendered with the LLM resident because the handoff quietly gave
-            // up ("freeing ComfyUI after the job only") without ever asking
-            // Basalt to unload.
+            // covers the case where Basalt listens on its own port under
+            // llama-swap while the panel still holds the front's URL: every
+            // /v1/status probe hits llama-swap's plain-text 404, and the
+            // handoff would quietly give up ("freeing ComfyUI after the job
+            // only") without ever asking Basalt to unload.
             for (const front of fronts) {
                 const running = await request(`${front}/running`, { method: 'GET', signal, timeoutMs: 5000 });
                 if (!running.ok) {
@@ -1223,10 +1221,9 @@ export function createVramHandoff({
         if (!base || !llm) {
             return;
         }
-        // Restore the model Basalt was actually serving, not the swap entry
-        // name: /running reports the canonical entry, and the entry's aliases
-        // are separate models in Basalt's registry (measured 2026-12-16: an
-        // RPBizkit chat was hot-swapped back as Qwen4-35B-A3B).
+        // Restore the model Basalt was actually serving, not the llama-swap
+        // entry name: /running reports the canonical entry, and the entry's
+        // aliases are separate models in Basalt's registry.
         const model = String(handoff.basaltModel || '').trim() || llm;
         const probe = await request(`${base}/v1/status`, { method: 'GET', timeoutMs: 5000 });
         const data = probe.data;

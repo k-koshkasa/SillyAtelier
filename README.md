@@ -2,30 +2,33 @@
 
 Image orchestration for SillyTavern on a single GPU.
 
-SillyAtelier connects a self-hosted SillyTavern roleplay to a self-hosted
-ComfyUI instance. The chat LLM describes the current scene as a
-diffusion-oriented prompt, SillyAtelier translates that prompt and the user's
-choices into the configured ComfyUI workflow, and a VRAM handoff lets the
-language model and the image model take turns on one GPU.
+SillyTavern image orchestration framework for self-hosted LLM + self-hosted
+ComfyUI image diffusion running off a single GPU
 
-SillyAtelier does not bundle models, LoRAs, workflows, samplers, or any image
-capability that your local backend does not already provide. It is an
-orchestration layer between SillyTavern, your LLM backend, and ComfyUI. You
-still provide and maintain the models, workflows, LoRAs, and local services.
+SillyAtelier does not bundle models, LoRAs, samplers, or any image capability
+that your local backend does not already provide. It is an orchestration layer
+between SillyTavern, your LLM backend, and ComfyUI. It ships one starting
+workflow (a Krea 2 text-to-image graph) that you point at your own model files,
+and you still provide and maintain the models, LoRAs, and local services.
 
-- Version 1.20.0 · 454 unit tests (`node --test test/*.test.mjs`) · no runtime
+- Version 1.21.0 · 459 unit tests (`node --test test/*.test.mjs`) · no runtime
   dependencies beyond SillyTavern itself.
 
 ---
 
 ## Introduction
 
+Even when everything is hosted locally and running on your desktop machine,
+there's still a lot of friction between "Roleplay scene in ST" and "having an
+image attached to your ST chat".
+
 A stock SillyTavern chat has no idea what your ComfyUI setup looks like. A
 prompt bridge can pass a sentence to ComfyUI, but it does not know which
 characters are in frame, what they are wearing, which LoRA files exist, when
 each LoRA should apply, or how to keep a location visually consistent from one
-reply to the next. On a single GPU it also has to decide which model gets the
-VRAM right now.
+reply to the next. A single-GPU setup has the local LLM backend and ComfyUI
+fighting over VRAM, making both LLM steps and diffusion steps slower unless
+manual offloading is introduced.
 
 SillyAtelier sits in that gap. It treats the chat LLM as the prompt writer and
 planner, the ComfyUI workflow as the renderer, and the GPU as a resource to be
@@ -47,6 +50,40 @@ The workflow it orchestrates:
 It is built for people who already run SillyTavern with a chat-completion
 backend and a working ComfyUI install, most often on one Windows machine with a
 single GPU.
+
+### Three layers: semantic, execution, rendering
+
+SillyAtelier sits between three layers that each keep one job.
+
+| Layer | Role | Responsibilities |
+| --- | --- | --- |
+| **Local LLM** | Semantic | Reads the chat, picks the moment worth drawing and the framing, writes the diffusion-oriented prompt, chooses LoRAs and tunable strengths, and requests visual references by name. It never talks to ComfyUI. |
+| **SillyAtelier** | Execution | Parses the LLM reply into prompt, orientation, LoRA and reference segments. Validates LoRA selections against the library and each tunable LoRA's allowed range. Rewrites character-LoRA identity tokens and applies triggers. Resolves, uploads and wires references. Fills workflow node contents (`%prompt%`, `%width%`, `%height%`, `%seed%`, sampler values, LoRA loaders, encoder nodes). Coordinates the VRAM handoff and attaches the finished image to the chat. |
+| **ComfyUI** | Rendering | Loads the diffusion model, text encoder, VAE and LoRAs named in the workflow, executes the sampler graph on the GPU and returns the image. |
+
+The LLM makes choices in words; SillyAtelier turns those choices into a valid
+graph; ComfyUI renders that graph. Swap the LLM, the workflow, or the backend
+and the other layers keep working.
+
+### Manual steps vs. one interface
+
+Drawing a single in-character picture without SillyAtelier means leaving the
+chat and doing each of these by hand:
+
+| Step | Manual route | With SillyAtelier |
+| --- | --- | --- |
+| 1. Pick the moment | Decide yourself which reply deserves a picture. | Click a Compose recipe, tap the POV camera button, or leave POV/Scenario every reply on to picture each new reply. |
+| 2. Extract scene and character details | Copy the character card, persona and recent messages into another window. | The writer request is rebuilt from the live chat: character sheet, persona, scenario and recent turns. |
+| 3. Write the prompt | Write it yourself, or prompt an assistant LLM and paste the result back. | The chat LLM writes the prompt under the bundled preset; its first word picks the orientation. |
+| 4. Choose LoRAs and strengths | Remember filenames, look up triggers, edit loader nodes or the LoRA stack by hand. | The LLM picks from the LoRA Library by your usage rules; strengths are clamped to each tunable entry's range; CharacterLoRA triggers and identity tokens are applied for you. |
+| 5. Set width and height | Swap pixel values in the workflow for portrait or landscape. | `%width%` and `%height%` come from the configured short/long sides according to the writer's orientation. |
+| 6. Manage VRAM | Unload the LLM, wait for ComfyUI, load the diffusion stack, then unload it again and reload the LLM. | The VRAM handoff saves the chat KV slot, unloads the LLM, waits for headroom, renders, frees ComfyUI and restores the LLM, in the same request. |
+| 7. Attach the image | Save the file and attach it to the chat message yourself. | The picture is saved to `user/images/SillyAtelier/` and attached to the message that asked for it. |
+
+So the difference is not that a different process happens; it is that you stay
+in **one interface**. The semantic, execution and rendering layers run in
+tandem for a seamless draw instead of a sequence of window switches and manual
+bookkeeping. You still choose the models, workflow, LoRAs and local services.
 
 ---
 
@@ -77,8 +114,8 @@ intention such as "depict this scene", "draw a portrait of this character", or
   persona, scenario, and recent messages.
 - Turns those prompts into an existing ComfyUI workflow using placeholders and
   overrides.
-- Offers nine generation modes, automatic every-reply drawing, multi-take Echo
-  draws, a one-click POV shortcut, and model-requested images.
+- Offers different generation modes, automatic every-reply drawing, multi-take 
+  draws (image "swipes", in ST terms), a one-click POV shortcut, and model-requested images.
 - Maintains a per-chat reference board and a global LoRA library.
 - Manages per-character and always-on LoRAs (the former CharacterLoRA
   extension is bundled).
@@ -121,6 +158,7 @@ installation.
 | Character LoRA | Atelier → Settings → LoRA | Per-character and always-on LoRAs |
 | VRAM handoff | Atelier → Settings → Backends | Shares one GPU between LLM and ComfyUI |
 | Workflow and sampling | Atelier → Settings | Placeholders, model overrides, sampler values |
+| Bundled workflow | `workflows/Krea2-T2I-ST.json` | Ready API-format Krea 2 text-to-image graph with placeholders |
 | Status and debug log | Status line / Atelier → Debug | Live progress, full call history, Copy log |
 
 ---
@@ -134,6 +172,7 @@ installation.
    chat-completion request while writing an image prompt.
 2. **A running ComfyUI** with a workflow saved in SillyTavern in **API prompt
    format** (the JSON from ComfyUI's *Save (API)*, not the UI-graph format).
+   The repository ships one: `workflows/Krea2-T2I-ST.json` (see step 3).
    The stock `stable-diffusion` extension does not need to be installed or
    enabled; SillyAtelier uses SillyTavern's `/api/sd/comfy/*` server routes,
    which exist either way.
@@ -190,7 +229,8 @@ wand entry in the message actions opens the Atelier.
 Open **Atelier → Settings → ComfyUI** and set:
 
 - **ComfyUI URL** — for example `http://127.0.0.1:8188`.
-- **Workflow** — pick one of the workflows saved in SillyTavern.
+- **Workflow** — pick one of the workflows saved in SillyTavern (step 3 loads
+  the bundled `Krea2-T2I-ST`).
 - Optionally a diffusion model override and a text encoder override; leave
   empty to keep whatever the workflow uses.
 
@@ -199,9 +239,10 @@ Open **Atelier → Settings → ComfyUI** and set:
 
 - The workflow must be in ComfyUI's API prompt format. UI-graph JSON is not
   accepted.
-- Placeholders are optional. Workflows may use `%prompt%`, `%width%`,
+- Placeholders are optional. SillyAtelier passes `%prompt%`, `%width%`,
   `%height%`, `%seed%`, `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`, and
-  `%flow%`. A placeholder that needs a value you did not set fails with the
+  `%flow%`. Your API call can use any of these, in any combination.
+  A placeholder that needs a value you did not set fails with the
   missing name; a placeholder you do not use is ignored.
 - Model and encoder overrides are written only when you select them. Sampling
   settings (steps, sampler, scheduler, flow shift, flow mode) are written into
@@ -212,7 +253,53 @@ Open **Atelier → Settings → ComfyUI** and set:
 
 </details>
 
-### 3. Configure a single-GPU handoff (optional)
+### 3. Load the bundled T2I workflow
+
+The repository ships `workflows/Krea2-T2I-ST.json`, the API-format text-to-image
+graph SillyAtelier is built against: a Krea 2 (Flux-family) pipeline running
+`UNETLoader` -> `ModelSamplingAuraFlow` -> `KSampler`, with `CLIPLoader`
+(`type: krea2`), `VAELoader` and placeholders for the prompt, width, height and
+seed.
+
+1. Copy `workflows/Krea2-T2I-ST.json` into SillyTavern's saved-workflows folder:
+   `<SillyTavern>/data/default-user/user/workflows/` (replace `default-user`
+   with your SillyTavern user handle if it differs).
+2. Reload the SillyTavern page, or press **Refresh workflow + model lists** in
+   Atelier → Settings → ComfyUI.
+3. Select `Krea2-T2I-ST` under **Atelier → Settings → ComfyUI → Workflow**.
+4. Point its three loader nodes at files installed in your ComfyUI. The shipped
+   file uses neutral placeholder names because model files are
+   installation-specific:
+   - `UNETLoader.unet_name` (`diffusion_model.safetensors`) — or set
+     **Diffusion model override** in Settings → ComfyUI; the override replaces
+     it at generation time.
+   - `CLIPLoader.clip_name` (`text_encoder.safetensors`) — or set **Text
+     encoder override**. Keep `type: krea2` for Krea 2's Qwen3-VL encoder.
+   - `VAELoader.vae_name` (`vae.safetensors`) — edit this node to the VAE file
+     your diffusion model needs; the panel has no VAE override.
+
+<details>
+<summary>What the bundled graph contains</summary>
+
+- `UNETLoader` -> `ModelSamplingAuraFlow` (shift 4, sampling `flow`) ->
+  `KSampler`.
+- `CLIPLoader` (`type: krea2`) -> `CLIPTextEncode` with `text: "%prompt%"`;
+  `ConditioningZeroOut` feeds the negative input, matching Krea 2's
+  guidance-free setup.
+- `EmptyLatentImage` (`width: "%width%"`, `height: "%height%"`,
+  `batch_size: 1`) -> `KSampler` (`seed: "%seed%"`, steps 8, cfg 1, euler, beta,
+  denoise 1) -> `VAEDecode` -> `SaveImage` (`filename_prefix: "SillyAtelier"`).
+- The Sampling tab's short and long sides supply `%width%` and `%height%`
+  according to the writer's orientation word. Steps, sampler, scheduler, flow
+  shift and flow mode override the node values when set; an empty Seed is
+  randomised by the extension for each draw.
+- The graph is built for Krea 2 / Flux-family models. For another diffusion
+  model, use your own workflow; the bundled prompt preset is written for Krea 2
+  style prompts.
+
+</details>
+
+### 4. Configure a single-GPU handoff (optional, highly recommended)
 
 Open **Atelier → Settings → Backends**:
 
@@ -222,7 +309,8 @@ Open **Atelier → Settings → Backends**:
   that handoff; the ComfyUI half still runs.
 - For Basalt, an API key can be set if your server requires one.
 
-If LLM and ComfyUI already fit in VRAM together, leave the handoff empty.
+ If LLM and ComfyUI already fit in VRAM together, or if they reside in different memory spaces,
+ leave the handoff empty.
 
 <details>
 <summary>What each handoff engine needs</summary>
@@ -240,7 +328,7 @@ If LLM and ComfyUI already fit in VRAM together, leave the handoff empty.
 
 </details>
 
-### 4. Install the relay plugin (recommended)
+### 5. Install the relay plugin (recommended)
 
 The relay plugin is needed whenever SillyTavern is opened through https, a LAN
 address, or a phone, because the page cannot reach loopback services directly.
@@ -252,7 +340,7 @@ address, or a phone, because the page cannot reach loopback services directly.
 The extension finds the plugin automatically. On a plain local http page with
 no plugin, it falls back to direct fetches.
 
-### 5. Set up the Reference Board encoder (optional)
+### 6. Set up the Reference Board encoder (optional)
 
 1. Copy `comfy/nodes/krea2_refs/` to `<ComfyUI>/custom_nodes/krea2_refs/` and
    restart ComfyUI, or rely on auto-discovery of another encoder node that
@@ -275,7 +363,7 @@ no plugin, it falls back to direct fetches.
          <SillyTavern>/data/default-user/user/images/SillyAtelier-refs
    ```
 
-### 6. Verify the setup
+### 7. Verify the setup
 
 Open **Atelier → Compose** and click any recipe card, or use the free-text box.
 The status line tracks the phases: saving the roleplay context, unloading the
@@ -726,8 +814,12 @@ CharacterLoRA duplicates its UI blocks.
   completion; Echo renders N images for one prompt.
 - **Reference bakes cost renders.** Baking a concept is a separate ComfyUI run
   at the configured short side.
-- **No image models included.** LoRAs, checkpoints, text encoders, VAE, and
-  workflows come from your own setup and remain your responsibility.
+- **No image models included.** LoRAs, checkpoints, text encoders, and VAE come
+  from your own setup and remain your responsibility. The bundled workflow is a
+  starting graph whose loader filenames you replace.
+- **Krea 2 oriented defaults.** The bundled prompt preset (`sillyatelier.txt`)
+  and `workflows/Krea2-T2I-ST.json` target Krea 2 / Flux-family models. Other
+  models work through your own workflow, possibly with an adapted preset.
 - **SillyTavern version drift.** The extension relies on SillyTavern's
   chat-completion request rebuild, extension settings, chat metadata, and
   `/api/sd/comfy/*` routes.
@@ -754,7 +846,7 @@ CharacterLoRA duplicates its UI blocks.
 <details>
 <summary>Development and repository layout</summary>
 
-- Unit tests: `node --test test/*.test.mjs` (Node 20+; 454 tests, no test
+- Unit tests: `node --test test/*.test.mjs` (Node 20+; 459 tests, no test
   dependencies).
 - UI harness: `node test/build-ui-harness.mjs --st-public=<SillyTavern>/public`
   writes `test/ui-harness.html`, which loads the real modules and styles
@@ -766,7 +858,8 @@ CharacterLoRA duplicates its UI blocks.
   `charlora-editor-ui.js` + `lora-library.js` + `lora-tools.js` (LoRA
   machinery), `atelier.js` + `compose-ui.js` + `*-ui.js` (shell and sections),
   `server-plugin/sillyatelier-relay/` (optional SillyTavern plugin),
-  `comfy/nodes/krea2_refs/` (optional ComfyUI node pack).
+  `comfy/nodes/krea2_refs/` (optional ComfyUI node pack),
+  `workflows/Krea2-T2I-ST.json` (bundled Krea 2 text-to-image workflow).
 - Legacy pre-release names (`Krea2Gen`, `krea2_gen`, `krea2refs`, and others)
   keep working through read aliases and the relay plugin's one-time migration.
 - License: GPL-3.0 (see `LICENSE`).

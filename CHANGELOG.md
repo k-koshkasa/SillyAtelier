@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.21.0
+
+### Added
+- Bundled `workflows/Krea2-T2I-ST.json`: the API-format Krea 2 text-to-image
+  graph with `%prompt%`, `%width%`, `%height%` and `%seed%` placeholders,
+  neutral loader placeholder names, and setup instructions in the README.
+- README sections on the three layers (LLM semantic, SillyAtelier execution,
+  ComfyUI rendering) and on the manual-steps versus one-interface workflow.
+
+### Changed
+- Removed personal model names, local filenames and dated dev notes from
+  shipped source comments, the test workflow fixture and UI placeholders.
+- Manifest author and description refreshed.
+
 ## 1.20.0
 
 ### Added

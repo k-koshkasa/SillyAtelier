@@ -117,7 +117,7 @@ export function createLoraBoardWindow(options) {
                 <label class="k2a-field k2a-lib-field-wide">
                   <span>LoRA path <em>relative to ComfyUI's loras folder, or an absolute path (reduced to relative when possible)</em></span>
                   <input id="krea2_lora_manual_path" class="k2a-input" autocomplete="off"
-                         placeholder="chars/jane.safetensors or C:/ComfyUI/models/loras/chars/jane.safetensors" />
+                         placeholder="chars/jane.safetensors or <ComfyUI>/models/loras/chars/jane.safetensors" />
                 </label>
                 <label class="k2a-field">
                   <span>Keyword <em>comma-separated trigger words</em></span>

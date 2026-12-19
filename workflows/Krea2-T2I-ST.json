@@ -1,0 +1,84 @@
+{
+    "1": {
+        "class_type": "UNETLoader",
+        "meta": { "title": "Diffusion model (Settings -> Diffusion model override can replace this)" },
+        "inputs": {
+            "unet_name": "diffusion_model.safetensors",
+            "weight_dtype": "default"
+        }
+    },
+    "3": {
+        "class_type": "CLIPLoader",
+        "meta": { "title": "Text encoder (Settings -> Text encoder override can replace this)" },
+        "inputs": {
+            "clip_name": "text_encoder.safetensors",
+            "type": "krea2",
+            "device": "default"
+        }
+    },
+    "4": {
+        "class_type": "VAELoader",
+        "meta": { "title": "VAE (set vae_name to the VAE file installed in your ComfyUI)" },
+        "inputs": {
+            "vae_name": "vae.safetensors"
+        }
+    },
+    "5": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+            "clip": ["3", 0],
+            "text": "%prompt%"
+        }
+    },
+    "6": {
+        "class_type": "ConditioningZeroOut",
+        "inputs": {
+            "conditioning": ["5", 0]
+        }
+    },
+    "7": {
+        "class_type": "ModelSamplingAuraFlow",
+        "inputs": {
+            "model": ["1", 0],
+            "shift": 4,
+            "sampling": "flow"
+        }
+    },
+    "8": {
+        "class_type": "KSampler",
+        "inputs": {
+            "model": ["7", 0],
+            "positive": ["5", 0],
+            "negative": ["6", 0],
+            "latent_image": ["9", 0],
+            "seed": "%seed%",
+            "steps": 8,
+            "cfg": 1,
+            "sampler_name": "euler",
+            "scheduler": "beta",
+            "denoise": 1
+        }
+    },
+    "9": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+            "width": "%width%",
+            "height": "%height%",
+            "batch_size": 1
+        }
+    },
+    "10": {
+        "class_type": "VAEDecode",
+        "inputs": {
+            "samples": ["8", 0],
+            "vae": ["4", 0]
+        }
+    },
+    "11": {
+        "class_type": "SaveImage",
+        "inputs": {
+            "images": ["10", 0],
+            "filename_prefix": "SillyAtelier"
+        }
+    }
+}

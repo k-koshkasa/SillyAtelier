@@ -8,3 +8,6 @@ Thumbs.db
 desktop.ini
 *.swp
 *.log
+
+# generated UI harness (node test/build-ui-harness.mjs)
+test/ui-harness.html
