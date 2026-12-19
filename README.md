@@ -16,6 +16,204 @@ and you still provide and maintain the models, LoRAs, and local services.
 
 ---
 
+## Contents
+
+- [Installation and setup](#installation-and-setup)
+  - [1. Install the extension](#1-install-the-extension)
+  - [2. Connect ComfyUI](#2-connect-comfyui)
+  - [3. Load the bundled T2I workflow](#3-load-the-bundled-t2i-workflow)
+  - [4. Configure a single-GPU handoff](#4-configure-a-single-gpu-handoff-optional-highly-recommended)
+  - [5. Install the relay plugin](#5-install-the-relay-plugin-recommended)
+  - [6. Set up the Reference Board encoder](#6-set-up-the-reference-board-encoder-optional)
+  - [7. Verify the setup](#7-verify-the-setup)
+- [Introduction](#introduction)
+  - [Three layers: semantic, execution, rendering](#three-layers-semantic-execution-rendering)
+  - [Manual steps vs. one interface](#manual-steps-vs-one-interface)
+- [Capabilities](#capabilities)
+- [Requirements](#requirements)
+  - [Tested configurations](#tested-configurations)
+  - [Optional integrations](#optional-integrations)
+- [Using the extension](#using-the-extension)
+  - [Compose recipes and image-generation modes](#compose-recipes-and-image-generation-modes)
+  - [Automatic image requests from the LLM](#automatic-image-requests-from-the-llm)
+  - [Per-chat Reference Board](#per-chat-reference-board)
+  - [Global LoRA Library and Character LoRA](#global-lora-library-and-character-lora)
+  - [GPU/VRAM handoff](#gpuvram-handoff)
+  - [Workflow and sampling configuration](#workflow-and-sampling-configuration)
+  - [Generation progress and debugging](#generation-progress-and-debugging)
+- [Interface and shortcuts](#interface-and-shortcuts)
+- [Integrations](#integrations)
+- [Troubleshooting](#troubleshooting)
+  - [Setup](#setup)
+  - [Generation](#generation)
+  - [Backend restoration](#backend-restoration)
+- [Limitations and technical notes](#limitations-and-technical-notes)
+  - [Security considerations](#security-considerations)
+
+---
+
+## Installation and setup
+
+### 1. Install the extension
+
+Copy the folder to
+`<SillyTavern>/public/scripts/extensions/third-party/SillyTavern-SillyAtelier/`,
+reload the SillyTavern page, and enable **SillyAtelier** in the extensions
+menu. Its settings drawer appears in SillyTavern's extensions block, and the
+wand entry in the message actions opens the Atelier.
+
+### 2. Connect ComfyUI
+
+Open **Atelier → Settings → ComfyUI** and set:
+
+- **ComfyUI URL** — for example `http://127.0.0.1:8188`.
+- **Workflow** — pick one of the workflows saved in SillyTavern (step 3 loads
+  the bundled `Krea2-T2I-ST`).
+- Optionally a diffusion model override and a text encoder override; leave
+  empty to keep whatever the workflow uses.
+
+<details>
+<summary>Workflow setup details</summary>
+
+- The workflow must be in ComfyUI's API prompt format. UI-graph JSON is not
+  accepted.
+- Placeholders are optional. SillyAtelier passes `%prompt%`, `%width%`,
+  `%height%`, `%seed%`, `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`, and
+  `%flow%`. Your API call can use any of these, in any combination.
+  A placeholder that needs a value you did not set fails with the
+  missing name; a placeholder you do not use is ignored.
+- Model and encoder overrides are written only when you select them. Sampling
+  settings (steps, sampler, scheduler, flow shift, flow mode) are written into
+  the sampler and model-sampling nodes that declare those inputs.
+- Extra custom placeholders can be defined in the settings store as
+  `comfy_placeholders`, an array of `{ "find": "name", "replace": "value" }`
+  objects, and used as `%name%` in the workflow.
+
+</details>
+
+### 3. Load the bundled T2I workflow
+
+The repository ships `workflows/Krea2-T2I-ST.json`, the API-format text-to-image
+graph SillyAtelier is built against: a Krea 2 (Flux-family) pipeline running
+`UNETLoader` -> `ModelSamplingAuraFlow` -> `KSampler`, with `CLIPLoader`
+(`type: krea2`), `VAELoader` and placeholders for the prompt, width, height and
+seed.
+
+1. Copy `workflows/Krea2-T2I-ST.json` into SillyTavern's saved-workflows folder:
+   `<SillyTavern>/data/default-user/user/workflows/` (replace `default-user`
+   with your SillyTavern user handle if it differs).
+2. Reload the SillyTavern page, or press **Refresh workflow + model lists** in
+   Atelier → Settings → ComfyUI.
+3. Select `Krea2-T2I-ST` under **Atelier → Settings → ComfyUI → Workflow**.
+4. Point its three loader nodes at files installed in your ComfyUI. The shipped
+   file uses neutral placeholder names because model files are
+   installation-specific:
+   - `UNETLoader.unet_name` (`diffusion_model.safetensors`) — or set
+     **Diffusion model override** in Settings → ComfyUI; the override replaces
+     it at generation time.
+   - `CLIPLoader.clip_name` (`text_encoder.safetensors`) — or set **Text
+     encoder override**. Keep `type: krea2` for Krea 2's Qwen3-VL encoder.
+   - `VAELoader.vae_name` (`vae.safetensors`) — edit this node to the VAE file
+     your diffusion model needs; the panel has no VAE override.
+
+<details>
+<summary>What the bundled graph contains</summary>
+
+- `UNETLoader` -> `ModelSamplingAuraFlow` (shift 4, sampling `flow`) ->
+  `KSampler`.
+- `CLIPLoader` (`type: krea2`) -> `CLIPTextEncode` with `text: "%prompt%"`;
+  `ConditioningZeroOut` feeds the negative input, matching Krea 2's
+  guidance-free setup.
+- `EmptyLatentImage` (`width: "%width%"`, `height: "%height%"`,
+  `batch_size: 1`) -> `KSampler` (`seed: "%seed%"`, steps 8, cfg 1, euler, beta,
+  denoise 1) -> `VAEDecode` -> `SaveImage` (`filename_prefix: "SillyAtelier"`).
+- The Sampling tab's short and long sides supply `%width%` and `%height%`
+  according to the writer's orientation word. Steps, sampler, scheduler, flow
+  shift and flow mode override the node values when set; an empty Seed is
+  randomised by the extension for each draw.
+- The graph is built for Krea 2 / Flux-family models. For another diffusion
+  model, use your own workflow; the bundled prompt preset is written for Krea 2
+  style prompts.
+
+</details>
+
+### 4. Configure a single-GPU handoff (optional, highly recommended)
+
+Open **Atelier → Settings → Backends**:
+
+- Pick the **LLM handoff engine**: `llama-swap`, `Basalt`, or `Auto`
+  (`Auto` uses Basalt when only a Basalt URL is set, otherwise llama-swap).
+- Enter the **llama-swap URL** and/or **Basalt URL**. An empty URL disables
+  that handoff; the ComfyUI half still runs.
+- For Basalt, an API key can be set if your server requires one.
+
+ If LLM and ComfyUI already fit in VRAM together, or if they reside in different memory spaces,
+ leave the handoff empty.
+
+<details>
+<summary>What each handoff engine needs</summary>
+
+- **llama-swap** — the model entry must allow a KV slot save
+  (`--slot-save-path` on the llama-server entry) for the roleplay context to be
+  restored. Without it the model wakes with an empty cache and the next turn
+  re-prefills.
+- **Basalt** — on Windows, unloading ends the engine and its KV cache. Start
+  Basalt with `--conversation-cache-disk-mib` so conversations of 8192 tokens
+  or more survive on disk. Start it with `--cors-origin <your ST origin>` when
+  not using the relay plugin.
+- The generic **Backend URL / Backend model / Backend key** fields are for the
+  untested engines listed under Requirements.
+
+</details>
+
+### 5. Install the relay plugin (recommended)
+
+The relay plugin is needed whenever SillyTavern is opened through https, a LAN
+address, or a phone, because the page cannot reach loopback services directly.
+
+1. Copy `server-plugin/sillyatelier-relay/` to `<SillyTavern>/plugins/`.
+2. Set `enableServerPlugins: true` in `<SillyTavern>/config.yaml`.
+3. Restart SillyTavern.
+
+The extension finds the plugin automatically. On a plain local http page with
+no plugin, it falls back to direct fetches.
+
+### 6. Set up the Reference Board encoder (optional)
+
+1. Copy `comfy/nodes/krea2_refs/` to `<ComfyUI>/custom_nodes/krea2_refs/` and
+   restart ComfyUI, or rely on auto-discovery of another encoder node that
+   accepts images.
+2. Make the reference folder visible to both sides: the real directory belongs
+   on the **ComfyUI** side and the junction/symlink on the **SillyTavern**
+   side. (The reverse fails on ComfyUI 0.48 and newer because its path check
+   resolves both operands.)
+
+   ```bat
+   :: Windows (cmd). Replace the angle-bracket paths.
+   mkdir  <ComfyUI>\input\SillyAtelier-refs
+   mklink /J <SillyTavern>\data\default-user\user\images\SillyAtelier-refs ^
+             <ComfyUI>\input\SillyAtelier-refs
+   ```
+
+   ```bash
+   # Linux / macOS
+   ln -s <ComfyUI>/input/SillyAtelier-refs \
+         <SillyTavern>/data/default-user/user/images/SillyAtelier-refs
+   ```
+
+### 7. Verify the setup
+
+Open **Atelier → Compose** and click any recipe card, or use the free-text box.
+The status line tracks the phases: saving the roleplay context, unloading the
+LLM, waiting for VRAM, ComfyUI stages, attaching the image, and restoring the
+LLM. The **Debug** section shows the full call log.
+
+Expected result on a working install: the picture is attached to the latest
+character reply (or added as its own message when there is no character turn),
+and the next chat reply stays warm when a handoff engine is configured.
+
+---
+
 ## Introduction
 
 Even when everything is hosted locally and running on your desktop machine,
@@ -211,168 +409,6 @@ ComfyUI.
 | The `krea2_refs` node pack (`comfy/nodes/krea2_refs/`) | The Reference Board's dedicated encoder. Any ComfyUI node that takes clip + prompt + IMAGE inputs also works; SillyAtelier auto-discovers one via `/object_info`. |
 | lora-manager on ComfyUI | LoRA discovery and metadata for the LoRA Library. Optional: add a LoRA manually in the library instead. |
 | SillyTavern-GenStatus | A shared status line above the chat input. SillyAtelier falls back to toasts when it is absent. |
-
----
-
-## Installation and setup
-
-### 1. Install the extension
-
-Copy the folder to
-`<SillyTavern>/public/scripts/extensions/third-party/SillyTavern-SillyAtelier/`,
-reload the SillyTavern page, and enable **SillyAtelier** in the extensions
-menu. Its settings drawer appears in SillyTavern's extensions block, and the
-wand entry in the message actions opens the Atelier.
-
-### 2. Connect ComfyUI
-
-Open **Atelier → Settings → ComfyUI** and set:
-
-- **ComfyUI URL** — for example `http://127.0.0.1:8188`.
-- **Workflow** — pick one of the workflows saved in SillyTavern (step 3 loads
-  the bundled `Krea2-T2I-ST`).
-- Optionally a diffusion model override and a text encoder override; leave
-  empty to keep whatever the workflow uses.
-
-<details>
-<summary>Workflow setup details</summary>
-
-- The workflow must be in ComfyUI's API prompt format. UI-graph JSON is not
-  accepted.
-- Placeholders are optional. SillyAtelier passes `%prompt%`, `%width%`,
-  `%height%`, `%seed%`, `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`, and
-  `%flow%`. Your API call can use any of these, in any combination.
-  A placeholder that needs a value you did not set fails with the
-  missing name; a placeholder you do not use is ignored.
-- Model and encoder overrides are written only when you select them. Sampling
-  settings (steps, sampler, scheduler, flow shift, flow mode) are written into
-  the sampler and model-sampling nodes that declare those inputs.
-- Extra custom placeholders can be defined in the settings store as
-  `comfy_placeholders`, an array of `{ "find": "name", "replace": "value" }`
-  objects, and used as `%name%` in the workflow.
-
-</details>
-
-### 3. Load the bundled T2I workflow
-
-The repository ships `workflows/Krea2-T2I-ST.json`, the API-format text-to-image
-graph SillyAtelier is built against: a Krea 2 (Flux-family) pipeline running
-`UNETLoader` -> `ModelSamplingAuraFlow` -> `KSampler`, with `CLIPLoader`
-(`type: krea2`), `VAELoader` and placeholders for the prompt, width, height and
-seed.
-
-1. Copy `workflows/Krea2-T2I-ST.json` into SillyTavern's saved-workflows folder:
-   `<SillyTavern>/data/default-user/user/workflows/` (replace `default-user`
-   with your SillyTavern user handle if it differs).
-2. Reload the SillyTavern page, or press **Refresh workflow + model lists** in
-   Atelier → Settings → ComfyUI.
-3. Select `Krea2-T2I-ST` under **Atelier → Settings → ComfyUI → Workflow**.
-4. Point its three loader nodes at files installed in your ComfyUI. The shipped
-   file uses neutral placeholder names because model files are
-   installation-specific:
-   - `UNETLoader.unet_name` (`diffusion_model.safetensors`) — or set
-     **Diffusion model override** in Settings → ComfyUI; the override replaces
-     it at generation time.
-   - `CLIPLoader.clip_name` (`text_encoder.safetensors`) — or set **Text
-     encoder override**. Keep `type: krea2` for Krea 2's Qwen3-VL encoder.
-   - `VAELoader.vae_name` (`vae.safetensors`) — edit this node to the VAE file
-     your diffusion model needs; the panel has no VAE override.
-
-<details>
-<summary>What the bundled graph contains</summary>
-
-- `UNETLoader` -> `ModelSamplingAuraFlow` (shift 4, sampling `flow`) ->
-  `KSampler`.
-- `CLIPLoader` (`type: krea2`) -> `CLIPTextEncode` with `text: "%prompt%"`;
-  `ConditioningZeroOut` feeds the negative input, matching Krea 2's
-  guidance-free setup.
-- `EmptyLatentImage` (`width: "%width%"`, `height: "%height%"`,
-  `batch_size: 1`) -> `KSampler` (`seed: "%seed%"`, steps 8, cfg 1, euler, beta,
-  denoise 1) -> `VAEDecode` -> `SaveImage` (`filename_prefix: "SillyAtelier"`).
-- The Sampling tab's short and long sides supply `%width%` and `%height%`
-  according to the writer's orientation word. Steps, sampler, scheduler, flow
-  shift and flow mode override the node values when set; an empty Seed is
-  randomised by the extension for each draw.
-- The graph is built for Krea 2 / Flux-family models. For another diffusion
-  model, use your own workflow; the bundled prompt preset is written for Krea 2
-  style prompts.
-
-</details>
-
-### 4. Configure a single-GPU handoff (optional, highly recommended)
-
-Open **Atelier → Settings → Backends**:
-
-- Pick the **LLM handoff engine**: `llama-swap`, `Basalt`, or `Auto`
-  (`Auto` uses Basalt when only a Basalt URL is set, otherwise llama-swap).
-- Enter the **llama-swap URL** and/or **Basalt URL**. An empty URL disables
-  that handoff; the ComfyUI half still runs.
-- For Basalt, an API key can be set if your server requires one.
-
- If LLM and ComfyUI already fit in VRAM together, or if they reside in different memory spaces,
- leave the handoff empty.
-
-<details>
-<summary>What each handoff engine needs</summary>
-
-- **llama-swap** — the model entry must allow a KV slot save
-  (`--slot-save-path` on the llama-server entry) for the roleplay context to be
-  restored. Without it the model wakes with an empty cache and the next turn
-  re-prefills.
-- **Basalt** — on Windows, unloading ends the engine and its KV cache. Start
-  Basalt with `--conversation-cache-disk-mib` so conversations of 8192 tokens
-  or more survive on disk. Start it with `--cors-origin <your ST origin>` when
-  not using the relay plugin.
-- The generic **Backend URL / Backend model / Backend key** fields are for the
-  untested engines listed under Requirements.
-
-</details>
-
-### 5. Install the relay plugin (recommended)
-
-The relay plugin is needed whenever SillyTavern is opened through https, a LAN
-address, or a phone, because the page cannot reach loopback services directly.
-
-1. Copy `server-plugin/sillyatelier-relay/` to `<SillyTavern>/plugins/`.
-2. Set `enableServerPlugins: true` in `<SillyTavern>/config.yaml`.
-3. Restart SillyTavern.
-
-The extension finds the plugin automatically. On a plain local http page with
-no plugin, it falls back to direct fetches.
-
-### 6. Set up the Reference Board encoder (optional)
-
-1. Copy `comfy/nodes/krea2_refs/` to `<ComfyUI>/custom_nodes/krea2_refs/` and
-   restart ComfyUI, or rely on auto-discovery of another encoder node that
-   accepts images.
-2. Make the reference folder visible to both sides: the real directory belongs
-   on the **ComfyUI** side and the junction/symlink on the **SillyTavern**
-   side. (The reverse fails on ComfyUI 0.48 and newer because its path check
-   resolves both operands.)
-
-   ```bat
-   :: Windows (cmd). Replace the angle-bracket paths.
-   mkdir  <ComfyUI>\input\SillyAtelier-refs
-   mklink /J <SillyTavern>\data\default-user\user\images\SillyAtelier-refs ^
-             <ComfyUI>\input\SillyAtelier-refs
-   ```
-
-   ```bash
-   # Linux / macOS
-   ln -s <ComfyUI>/input/SillyAtelier-refs \
-         <SillyTavern>/data/default-user/user/images/SillyAtelier-refs
-   ```
-
-### 7. Verify the setup
-
-Open **Atelier → Compose** and click any recipe card, or use the free-text box.
-The status line tracks the phases: saving the roleplay context, unloading the
-LLM, waiting for VRAM, ComfyUI stages, attaching the image, and restoring the
-LLM. The **Debug** section shows the full call log.
-
-Expected result on a working install: the picture is attached to the latest
-character reply (or added as its own message when there is no character turn),
-and the next chat reply stays warm when a handoff engine is configured.
 
 ---
 
