@@ -11,8 +11,7 @@
 body[data-k2a-skin="flow"] .k2a-overlay,
 .k2a-overlay[data-skin="flow"],
 body[data-k2a-skin="flow"] #charlora-block,
-body[data-k2a-skin="flow"] #charlora-settings,
-body[data-k2a-skin="flow"] .k2a-sd-card {
+body[data-k2a-skin="flow"] #charlora-settings {
     --k2a-paper: #09101b;
     --k2a-paper-2: #101b2d;
     --k2a-paper-3: #0c1524;
@@ -267,8 +266,7 @@ body[data-k2a-skin="flow"] .k2a-glb-meta b,
 body[data-k2a-skin="flow"] .k2a-glb-preview-meta b,
 body[data-k2a-skin="flow"] .k2a-empty b,
 body[data-k2a-skin="flow"] .k2a-lib-picker-head b,
-body[data-k2a-skin="flow"] .k2a-dbg-meta p,
-body[data-k2a-skin="flow"] .k2a-sd-title {
+body[data-k2a-skin="flow"] .k2a-dbg-meta p {
     font-family: var(--k2a-font-display);
     font-style: normal;
     font-weight: 650;
@@ -1282,29 +1280,8 @@ body[data-k2a-skin="flow"] #charlora-block .k2a-id-empty b {
     color: #f2f8ff;
 }
 
-/* ============================ character LoRA settings drawer ============================ */
+/* ============================ character LoRA settings (inside Settings folio) ============================ */
 body[data-k2a-skin="flow"] #charlora-settings {
-    background: linear-gradient(160deg, rgba(13, 23, 40, .98), rgba(6, 11, 20, .98));
-    box-shadow:
-        0 24px 56px -32px rgba(0, 0, 0, .9),
-        0 0 0 1px rgba(160, 200, 255, .18);
-}
-
-body[data-k2a-skin="flow"] #charlora-settings .inline-drawer-header {
-    background:
-        radial-gradient(70% 70% at 8% 0%, rgba(110, 231, 208, .2), transparent 68%),
-        linear-gradient(160deg, rgba(14, 24, 42, .96), rgba(7, 12, 22, .98));
-    color: #f3f9ff;
-}
-
-body[data-k2a-skin="flow"] #charlora-settings .inline-drawer-header b {
-    font-family: var(--k2a-font-display);
-    font-weight: 650;
-    letter-spacing: -.02em;
-}
-
-body[data-k2a-skin="flow"] #charlora-settings .inline-drawer-content {
-    background: linear-gradient(160deg, rgba(20, 33, 54, .78), rgba(9, 15, 27, .88));
     color: var(--k2a-ink-2);
 }
 
@@ -1336,40 +1313,10 @@ body[data-k2a-skin="flow"] #charlora-settings .charlora-bulk-name {
     color: var(--k2a-ink-2);
 }
 
-/* ============================ ST settings launcher ============================ */
-body[data-k2a-skin="flow"] .k2a-sd-card {
-    background:
-        radial-gradient(80% 70% at 100% 0%, rgba(110, 231, 208, .16), transparent 65%),
-        linear-gradient(160deg, #0d192b, #070c16);
-    color: var(--k2a-ink);
-    box-shadow:
-        0 26px 56px -32px rgba(0, 0, 0, .9),
-        0 0 0 1px rgba(160, 200, 255, .18);
-}
-
-body[data-k2a-skin="flow"] .k2a-sd-seal {
-    background: linear-gradient(135deg, #6ee7d0, #9da8ff 60%, #c8a6ff);
-    color: #04111a;
-    box-shadow: 0 0 22px rgba(110, 231, 208, .35);
-}
-
-body[data-k2a-skin="flow"] .k2a-sd-title {
-    color: #f3f9ff;
-}
-
-body[data-k2a-skin="flow"] .k2a-sd-note {
-    color: var(--k2a-ink-3);
-}
-
-body[data-k2a-skin="flow"] .k2a-sd-card .k2a-eyebrow {
-    color: #7dd3fc;
-}
-
 /* ============================ focus + motion ============================ */
 body[data-k2a-skin="flow"] .k2a-overlay :focus-visible,
 body[data-k2a-skin="flow"] #charlora-block :focus-visible,
-body[data-k2a-skin="flow"] #charlora-settings :focus-visible,
-body[data-k2a-skin="flow"] .k2a-sd-card :focus-visible {
+body[data-k2a-skin="flow"] #charlora-settings :focus-visible {
     outline: 2px solid #6ee7d0;
     outline-offset: 2px;
 }

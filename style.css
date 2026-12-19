@@ -21,10 +21,6 @@
 #charlora-block *,
 #charlora-settings,
 #charlora-settings *,
-.k2a-sd-card,
-.k2a-sd-card * {
-    text-shadow: none;
-}
 
 /* ============================ tokens ============================ */
 :root {
@@ -1488,6 +1484,34 @@ textarea.k2a-input {
 
 .k2a-switchrow.is-on .k2a-switch::after {
     transform: translateX(16px);
+}
+
+/* Echo: the switch row with its takes field underneath */
+.k2a-echo-block {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.k2a-echo-count {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 16px 0 18px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    color: var(--k2a-ink-3);
+    cursor: default;
+}
+
+.k2a-echo-count .k2a-echo-input {
+    width: 72px;
+    padding: 5px 8px;
+    text-align: center;
+    font-size: 12px;
 }
 
 .k2a-linkrow-go {
@@ -3242,53 +3266,15 @@ textarea.k2a-input {
     font-size: 10px;
 }
 
-/* ============================ character LoRA settings drawer ============================ */
+/* ============================ character LoRA settings (inside Settings folio) ============================ */
 #charlora-settings {
-    margin: 10px 0;
-    border-radius: 22px;
-    background: var(--k2a-paper);
-    color: var(--k2a-ink);
-    font-family: var(--k2a-font-ui);
-    box-shadow:
-        0 20px 44px -32px rgba(25, 16, 8, .5),
-        inset 0 0 0 1px rgba(var(--k2a-ink-rgb, 34, 28, 22), .14);
-    overflow: hidden;
-}
-
-#charlora-settings .inline-drawer-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 13px 16px;
-    border: none;
-    background:
-        radial-gradient(80% 60% at 10% 0%, rgba(163, 135, 88, .22), transparent 70%),
-        linear-gradient(160deg, #221c16, #191410);
-    color: #f6eddc;
-    cursor: pointer;
-}
-
-#charlora-settings .inline-drawer-header b {
-    font-family: var(--k2a-font-display);
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -.01em;
-}
-
-#charlora-settings .inline-drawer-icon {
-    color: rgba(244, 234, 217, .6);
-}
-
-#charlora-settings .inline-drawer-content {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 16px;
-    background: linear-gradient(160deg, var(--k2a-paper-grad-a, #fbf5e9), var(--k2a-paper-grad-b, #f4ecdc));
+    color: var(--k2a-ink-2);
+    font-family: var(--k2a-font-ui);
     font-size: 12px;
     line-height: 1.5;
-    color: var(--k2a-ink-2);
 }
 
 #charlora-settings small,
@@ -3421,66 +3407,6 @@ textarea.k2a-input {
     color: var(--k2a-sage);
 }
 
-.k2a-sd-card {
-    display: flex;
-    gap: 14px;
-    margin: 8px 0;
-    padding: 14px;
-    border-radius: 20px;
-    background: linear-gradient(160deg, var(--k2a-paper-grad-a, #fbf5e9), var(--k2a-paper-grad-c, #f1e7d5));
-    color: var(--k2a-ink);
-    font-family: var(--k2a-font-ui);
-    box-shadow:
-        inset 0 0 0 1px rgba(var(--k2a-ink-rgb, 34, 28, 22), .12),
-        0 20px 44px -32px rgba(25, 16, 8, .55);
-}
-
-.k2a-sd-seal {
-    width: 42px;
-    height: 42px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    background: var(--k2a-espresso);
-    color: #f6eddc;
-    font-family: var(--k2a-font-display);
-    font-size: 16px;
-    font-weight: 700;
-    letter-spacing: -.03em;
-    flex: 0 0 auto;
-}
-
-.k2a-sd-copy {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 0;
-}
-
-.k2a-sd-title {
-    font-family: var(--k2a-font-display);
-    font-size: 22px;
-    font-weight: 600;
-    font-style: italic;
-    letter-spacing: -.02em;
-    line-height: 1;
-    color: var(--k2a-ink);
-}
-
-.k2a-sd-note {
-    max-width: 52ch;
-    font-size: 11px;
-    line-height: 1.45;
-    color: var(--k2a-ink-3);
-}
-
-.k2a-sd-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 6px;
-}
-
 /* ============================ focus + motion + small screens ============================ */
 /* keep the search glyph clear of the placeholder regardless of sheet order */
 .k2a-overlay .k2a-search > .k2a-input,
@@ -3492,8 +3418,7 @@ textarea.k2a-input {
 /* ============================ focus ring ============================ */
 .k2a-overlay :focus-visible,
 #charlora-block :focus-visible,
-.k2a-window :focus-visible,
-.k2a-sd-card :focus-visible {
+.k2a-window :focus-visible {
     outline: 2px solid var(--k2a-sage);
     outline-offset: 2px;
 }

@@ -1071,64 +1071,61 @@ function buildCharacterBlock() {
 }
 
 function buildSettingsBlock() {
-    if ($('#charlora-settings').length) {
+    const slot = document.getElementById('charlora-settings-slot');
+    if (!slot || $('#charlora-settings').length) {
         return;
     }
 
+    // Bundled: these settings sit in SillyAtelier's own Settings folio (LoRA
+    // tab), never as a separate drawer in SillyTavern's extensions menu.
     const html = `
-        <div id="charlora-settings" class="inline-drawer">
-            <div class="inline-drawer-toggle inline-drawer-header">
-                <b>Character LoRA (ComfyUI)</b>
-                <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        <div id="charlora-settings">
+            <small>
+                Per-character LoRAs live in the character editor &rarr; Advanced Definitions.
+                ComfyUI resolves LoRA files relative to its own loras folders, so an absolute
+                path is converted using the roots below. Put one root per line or separate
+                them with semicolons.
+            </small>
+            <label for="charlora-root">LoRA root folder(s)</label>
+            <textarea id="charlora-root" class="text_pole" rows="2"
+                placeholder="<ComfyUI>/models/loras"></textarea>
+            <label for="charlora-separator">Trigger word separator</label>
+            <input id="charlora-separator" class="text_pole" placeholder=", ">
+            <hr>
+            <small>
+                <b>Always-on LoRAs</b> — one LoRA per line as
+                &quot;path | trigger word(s) | strength&quot;. These are spliced into every
+                workflow and their trigger is prepended to every prompt, regardless of the
+                character, so they sit under the character LoRAs (a style LoRA goes here).
+                Trigger and strength are optional.
+            </small>
+            <textarea id="charlora-root-loras" class="text_pole" rows="3"
+                placeholder="<ComfyUI>/models/loras/style/grain.safetensors | grain style | 0.7"></textarea>
+            <small id="charlora-root-status" class="charlora-hint"></small>
+            <hr>
+            <small>
+                <b>Bulk add</b> — for many subcards at once: paste one LoRA per line as
+                &quot;name | trigger word(s) | weight | lock&quot; (trigger, weight and lock
+                optional). The first segment is matched against the LoRA library by name,
+                path or file name; a raw path also works, and library entries tagged
+                <b>Identity</b> are marked as identity LoRAs automatically. Pick the
+                target cards by name filter + &quot;Select filtered cards&quot; (or tick cards
+                individually below), then &quot;Apply to selected cards&quot;. Duplicate paths are
+                skipped per card, so the same paste can be replayed onto other card sets safely.
+            </small>
+            <textarea id="charlora-bulk-text" class="text_pole" rows="5" placeholder="anna_identity | anna pose | 0.8 | lock"></textarea>
+            <label for="charlora-filter">Filter cards by name (empty = all)</label>
+            <input id="charlora-filter" class="text_pole" placeholder="e.g. Anna">
+            <div class="flex-container">
+                <div id="charlora-select-all" class="menu_button">Select filtered cards</div>
+                <div id="charlora-clear-bulk" class="menu_button">Clear selection</div>
+                <div id="charlora-apply-bulk" class="menu_button">Apply to selected cards</div>
             </div>
-            <div class="inline-drawer-content">
-                <small>
-                    Per-character LoRAs live in the character editor &rarr; Advanced Definitions.
-                    ComfyUI resolves LoRA files relative to its own loras folders, so an absolute
-                    path is converted using the roots below. Put one root per line or separate
-                    them with semicolons.
-                </small>
-                <label for="charlora-root">LoRA root folder(s)</label>
-                <textarea id="charlora-root" class="text_pole" rows="2"
-                    placeholder="<ComfyUI>/models/loras"></textarea>
-                <label for="charlora-separator">Trigger word separator</label>
-                <input id="charlora-separator" class="text_pole" placeholder=", ">
-                <hr>
-                <small>
-                    <b>Always-on LoRAs</b> — one LoRA per line as
-                    &quot;path | trigger word(s) | strength&quot;. These are spliced into every
-                    workflow and their trigger is prepended to every prompt, regardless of the
-                    character, so they sit under the character LoRAs (a style LoRA goes here).
-                    Trigger and strength are optional.
-                </small>
-                <textarea id="charlora-root-loras" class="text_pole" rows="3"
-                    placeholder="<ComfyUI>/models/loras/style/grain.safetensors | grain style | 0.7"></textarea>
-                <small id="charlora-root-status" class="charlora-hint"></small>
-                <hr>
-                <small>
-                    <b>Bulk add</b> — for many subcards at once: paste one LoRA per line as
-                    &quot;name | trigger word(s) | weight | lock&quot; (trigger, weight and lock
-                    optional). The first segment is matched against the LoRA library by name,
-                    path or file name; a raw path also works, and library entries tagged
-                    <b>Identity</b> are marked as identity LoRAs automatically. Pick the
-                    target cards by name filter + &quot;Select filtered cards&quot; (or tick cards
-                    individually below), then &quot;Apply to selected cards&quot;. Duplicate paths are
-                    skipped per card, so the same paste can be replayed onto other card sets safely.
-                </small>
-                <textarea id="charlora-bulk-text" class="text_pole" rows="5" placeholder="anna_identity | anna pose | 0.8 | lock"></textarea>
-                <label for="charlora-filter">Filter cards by name (empty = all)</label>
-                <input id="charlora-filter" class="text_pole" placeholder="e.g. Anna">
-                <div class="flex-container">
-                    <div id="charlora-select-all" class="menu_button">Select filtered cards</div>
-                    <div id="charlora-clear-bulk" class="menu_button">Clear selection</div>
-                    <div id="charlora-apply-bulk" class="menu_button">Apply to selected cards</div>
-                </div>
-                <div id="charlora-bulk-list"></div>
-                <small id="charlora-bulk-status" class="charlora-hint"></small>
-            </div>
+            <div id="charlora-bulk-list"></div>
+            <small id="charlora-bulk-status" class="charlora-hint"></small>
         </div>`;
 
-    $('#extensions_settings').append(html);
+    slot.innerHTML = html;
 
     $('#charlora-root')
         .val(settings().lora_root)
@@ -1414,4 +1411,5 @@ export {
     rootLoraEntries,
     entriesFromData,
     freshCharacterData,
+    buildSettingsBlock as mountCharloraSettings,
 };

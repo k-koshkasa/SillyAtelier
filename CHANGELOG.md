@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.20.0
+
+### Added
+- **Echo takes** field under the Echo switch in Compose (1–99, default 3): an
+  arbitrary number of takes per draw, all inside one VRAM handoff and attached
+  before the GPU returns to the chat LLM.
+
+### Changed
+- SillyAtelier's block in SillyTavern's extensions menu is a plain ST inline
+  drawer (ST header, chevron and `menu_button` controls); it no longer carries
+  the custom launcher card, and the Atelier skins no longer style it.
+- Character LoRA is fully bundled: its old settings drawer was removed from
+  SillyTavern's extensions menu and its controls (LoRA roots, trigger
+  separator, always-on LoRAs, bulk add) now live in SillyAtelier → Settings →
+  LoRA. The standalone `SillyTavern-CharacterLoRA` extension is retired.
+
 ## 1.19.0
 
 ### Added

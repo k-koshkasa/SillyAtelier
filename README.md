@@ -9,7 +9,7 @@ conversation survives the handoff and the next chat turn comes back warm.
 Character LoRAs, a per-chat reference board of images, model-requested pictures
 and a curated LoRA library with human-written "when to use" rules are built in.
 
-- Version 1.19.0 · 451 unit tests (`node --test test/*.test.mjs`) · no external
+- Version 1.20.0 · 454 unit tests (`node --test test/*.test.mjs`) · no external
   runtime dependencies beyond SillyTavern itself.
 
 ---
@@ -135,9 +135,11 @@ recipe cards, the free-text draw box and the chat switches:
 - **Scenario every reply** — the same, but the picture is the chat's scenario
   (mode 2). It is **exclusive with POV every reply**: turning one on turns the
   other off, so one reply gets exactly one automatic picture.
-- **Echo** — each draw renders **3 takes of the same prompt with different
+- **Echo** — each draw renders **N takes of the same prompt with different
   ComfyUI seeds** back to back, inside a single VRAM handoff, and attaches all
-  three to the message before the GPU goes back to the chat LLM.
+  of them to the message before the GPU goes back to the chat LLM. The number
+  of takes is set in the **Echo takes** field under the switch (1–99, default
+  3).
 - **No-thinking image rounds** — the writer's quiet call and the curation
   round send `enable_thinking: false` (via `custom_include_body`), so a
   reasoning backend answers the picture prompt directly. Ordinary chat is
@@ -145,12 +147,12 @@ recipe cards, the free-text draw box and the chat switches:
 - **Reference board** and **Debug log** links open those sections.
 
 Echo details: the LLM prompt is written once; only the seed changes between
-takes. A fixed **Seed** in Settings runs `seed, seed+1, seed+2` (reproducible);
-an empty or negative seed draws three distinct random seeds. The seed is
-written both into `%seed%` placeholders and directly into sampler nodes that
-declare `seed` / `noise_seed`, so workflows without the placeholder still get
-distinct takes. Background mode (7) always renders a single image. All three
-takes are saved under distinct file names and attached to the same message
+takes. A fixed **Seed** in Settings runs `seed, seed+1, seed+2, …`
+(reproducible); an empty or negative seed draws distinct random seeds. The
+seed is written both into `%seed%` placeholders and directly into sampler
+nodes that declare `seed` / `noise_seed`, so workflows without the placeholder
+still get distinct takes. Background mode (7) always renders a single image.
+All takes are saved under distinct file names and attached to the same message
 before the handoff's free/wake legs run.
 
 ### One-GPU sharing — the VRAM handoff
@@ -224,11 +226,15 @@ prompt naming which image is which.
 
 Always-on root LoRAs, per-character entries and the curated library stack are
 injected into the workflow at build time (`charlora.js`, absorbed from the
-retired CharacterLoRA extension; its data still works). The LoRA library scans
-ComfyUI for installed LoRAs, keeps human-written *when to use* rules and
-keywords, and can optionally run a tool-enabled curation round per picture.
-No lora-manager? **Add a LoRA manually** in the library form (path, keyword,
-description).
+retired CharacterLoRA extension; its data still works). The CharacterLoRA
+extension is bundled and no longer exists as a separate extension: there is no
+separate drawer in SillyTavern's extensions menu, and its settings (LoRA root
+folders, trigger separator, always-on LoRAs, bulk add) live in **SillyAtelier →
+Settings → LoRA**. Per-character LoRAs stay in the character editor → Advanced
+Definitions. The LoRA library scans ComfyUI for installed LoRAs, keeps
+human-written *when to use* rules and keywords, and can optionally run a
+tool-enabled curation round per picture. No lora-manager? **Add a LoRA
+manually** in the library form (path, keyword, description).
 
 ### Model-requested images
 
@@ -285,7 +291,7 @@ clipboard is unavailable.
   (mode 8 pipeline, attached to that message). Switchable off in settings.
 - **Every-reply switches** (Compose card): POV or Scenario, exclusive, as
   described above.
-- **Echo** (Compose card): three takes per draw, one handoff.
+- **Echo** (Compose card): N takes per draw (set the count under the switch), one handoff.
 
 ---
 
@@ -325,7 +331,7 @@ ComfyUI.
 
 ## Development
 
-- Unit tests: `node --test test/*.test.mjs` (Node 20+; 451 tests, no test
+- Unit tests: `node --test test/*.test.mjs` (Node 20+; 454 tests, no test
   dependencies).
 - UI harness: `node test/build-ui-harness.mjs --st-public=<SillyTavern>/public`
   writes `test/ui-harness.html`, which loads the real modules and style

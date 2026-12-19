@@ -192,6 +192,12 @@ export function settingsPanelHtml(state = {}) {
               </div>
             </div>
           </div>
+          <div class="k2a-card k2a-rise" style="--i:2">
+            <div class="k2a-card-core">
+              <div class="k2a-card-head"><span class="k2a-eyebrow">Character LoRA</span><span class="k2a-card-index">02</span></div>
+              <div id="charlora-settings-slot"></div>
+            </div>
+          </div>
         </div>
 
         <div class="k2a-tabpanel" data-k2tabpanel="backend" role="tabpanel">

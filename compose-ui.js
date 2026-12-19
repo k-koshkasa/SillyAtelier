@@ -54,7 +54,7 @@ function recipeCard(key, wide = false) {
 /**
  * @param {{
  *   host: HTMLElement,
- *   getFlags?: () => {pov: boolean, scenario: boolean, echo: boolean, noThink: boolean},
+ *   getFlags?: () => {pov: boolean, scenario: boolean, echo: boolean, echoCount?: number, noThink: boolean},
  *   isBusy?: () => boolean,
  *   onCancel?: () => void,
  *   onGenerate: (mode: number|string, text: string) => void,
@@ -62,6 +62,7 @@ function recipeCard(key, wide = false) {
  *   onTogglePov: () => void,
  *   onToggleScenario: () => void,
  *   onToggleEcho: () => void,
+ *   onEchoCount?: (count: number) => void,
  *   onToggleNoThink: () => void,
  *   onOpenSection: (id: string) => void,
  * }} options
@@ -139,18 +140,25 @@ export function createComposePanel(options) {
                             <span class="k2a-switch" aria-hidden="true"></span>
                         </span>
                     </button>
-                    <button type="button" id="krea2_gen_echo" class="k2a-switchrow"
-                            role="switch" aria-checked="false"
-                            title="Draw 3 takes of the same prompt with different seeds — all three attached before the GPU goes back to the chat LLM">
-                        <span class="k2a-switchrow-icon">${glyph('frames')}</span>
-                        <span class="k2a-switchrow-copy">
-                            <b>Echo</b>
-                        </span>
-                        <span class="k2a-switchrow-end">
-                            <b class="k2a-toggle-state">off</b>
-                            <span class="k2a-switch" aria-hidden="true"></span>
-                        </span>
-                    </button>
+                    <div class="k2a-echo-block">
+                        <button type="button" id="krea2_gen_echo" class="k2a-switchrow"
+                                role="switch" aria-checked="false"
+                                title="Draw several takes of the same prompt with different seeds — all attached before the GPU goes back to the chat LLM">
+                            <span class="k2a-switchrow-icon">${glyph('frames')}</span>
+                            <span class="k2a-switchrow-copy">
+                                <b>Echo</b>
+                            </span>
+                            <span class="k2a-switchrow-end">
+                                <b class="k2a-toggle-state">off</b>
+                                <span class="k2a-switch" aria-hidden="true"></span>
+                            </span>
+                        </button>
+                        <label class="k2a-echo-count" for="krea2_gen_echo_count" title="How many pictures Echo draws per request">
+                            <span>Echo takes</span>
+                            <input id="krea2_gen_echo_count" class="k2a-input k2a-echo-input"
+                                   type="number" min="1" max="99" step="1" value="3" />
+                        </label>
+                    </div>
                     <button type="button" id="krea2_gen_no_think" class="k2a-switchrow"
                             role="switch" aria-checked="false"
                             title="Send enable_thinking: false with the image-prompt writing rounds">
@@ -194,23 +202,28 @@ export function createComposePanel(options) {
     const povRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_pov_every'));
     const scenarioRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_scenario_every'));
     const echoRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_echo'));
+    const echoCountInput = /** @type {HTMLInputElement|null} */ (root.querySelector('#krea2_gen_echo_count'));
     const noThinkRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_no_think'));
     const refsRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_refs_row'));
     const debugRow = /** @type {HTMLElement} */ (root.querySelector('#krea2_gen_debug_row'));
     const cancelBtn = /** @type {HTMLButtonElement|null} */ (root.querySelector('#krea2_gen_cancel'));
 
     function paint() {
-        const flags = options.getFlags?.() ?? { pov: false, scenario: false, echo: false, noThink: false };
+        const flags = options.getFlags?.() ?? { pov: false, scenario: false, echo: false, echoCount: 3, noThink: false };
         if (cancelBtn) {
             cancelBtn.hidden = !(options.isBusy?.() ?? false);
+        }
+        if (echoCountInput && document.activeElement !== echoCountInput) {
+            const count = Number(flags.echoCount);
+            echoCountInput.value = String(Number.isFinite(count) && count >= 1 ? Math.trunc(count) : 3);
         }
         paintSwitch(povRow, Boolean(flags.pov), 'Every new reply is drawn from your own eyes. Click to stop.',
             'Draw every new reply as a first-person POV of that message.');
         paintSwitch(scenarioRow, Boolean(flags.scenario), 'Every new reply is drawn as its scenario. Click to stop.',
             'Draw every new reply as the scenario of that message (exclusive with POV every reply).');
         paintSwitch(echoRow, Boolean(flags.echo),
-            'Echo: each draw makes 3 takes with different seeds and attaches all three. Click to make single pictures again.',
-            'Draw 3 takes of the same prompt with different seeds, back to back, in one ComfyUI handoff — all three attached before the GPU goes back to the chat LLM.');
+            `Echo: each draw makes ${Number(flags.echoCount) >= 1 ? Math.trunc(Number(flags.echoCount)) : 3} takes with different seeds and attaches all of them. Click to make single pictures again.`,
+            'Draw several takes of the same prompt with different seeds, back to back, in one ComfyUI handoff — all attached before the GPU goes back to the chat LLM.');
         paintSwitch(noThinkRow, Boolean(flags.noThink),
             'Image-prompt rounds send enable_thinking: false. Click to let the model think.',
             'Send enable_thinking: false with the image-prompt writing rounds — reasoning backends answer directly.');
@@ -302,6 +315,20 @@ export function createComposePanel(options) {
             }
             options.onGenerate(11, text);
         }
+    });
+
+    echoCountInput?.addEventListener('click', (event) => {
+        // The count field sits next to the Echo switch; typing in it must not
+        // toggle anything or close the panel.
+        event.stopPropagation();
+    });
+    echoCountInput?.addEventListener('change', () => {
+        const raw = echoCountInput.value.trim();
+        const n = Math.trunc(Number(raw));
+        const count = raw !== '' && Number.isFinite(n) && n >= 1 ? Math.min(n, 99) : 3;
+        echoCountInput.value = String(count);
+        options.onEchoCount?.(count);
+        paint();
     });
 
     paint();

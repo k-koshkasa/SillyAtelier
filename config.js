@@ -33,9 +33,10 @@ export const EMPTY_SETTINGS = {
     // is ever true; turning one on turns the other off.
     pov_every_message: false,
     scenario_every_message: false,
-    // Echo: draw three takes of the same prompt with different seeds in one
-    // ComfyUI handoff, attach all three, then hand the GPU back to the LLM.
+    // Echo: draw N takes of the same prompt with different seeds in one
+    // ComfyUI handoff, attach all of them, then hand the GPU back to the LLM.
     echo: false,
+    echo_count: 3,
     edit_prompt: false,
     include_character: true,
     use_custom: false,

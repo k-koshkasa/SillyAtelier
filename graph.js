@@ -427,12 +427,31 @@ export function resolveSeed(value, rand = Math.random) {
     return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : randomSeed();
 }
 
-/** How many pictures one Echo draw renders (same prompt, different seeds). */
+/** Default number of pictures one Echo draw renders (same prompt, different seeds). */
 export const ECHO_TAKES = 3;
+/** Upper bound for the Echo takes setting. */
+export const ECHO_MAX_TAKES = 99;
+
+/**
+ * The Echo takes setting as an integer in 1..ECHO_MAX_TAKES. Empty, NaN or
+ * non-positive values fall back to the default of 3.
+ * @param {any} value
+ * @returns {number}
+ */
+export function normalizeEchoCount(value) {
+    if (value === '' || value === null || value === undefined) {
+        return ECHO_TAKES;
+    }
+    const n = Math.trunc(Number(value));
+    if (!Number.isFinite(n) || n < 1) {
+        return ECHO_TAKES;
+    }
+    return Math.min(n, ECHO_MAX_TAKES);
+}
 
 /**
  * The seeds for one Echo batch: `count` distinct seeds. A fixed seed in the
- * panel starts the run at that value (seed, seed+1, seed+2) so an Echo batch
+ * panel starts the run at that value (seed, seed+1, seed+2, …) so an Echo batch
  * is reproducible; an empty or negative seed draws random seeds, kept distinct
  * from each other. `rand` is injectable for tests.
  * @param {number} [count]
@@ -441,7 +460,7 @@ export const ECHO_TAKES = 3;
  * @returns {number[]}
  */
 export function echoSeeds(count = ECHO_TAKES, value = '', rand = Math.random) {
-    const total = Math.max(2, Math.trunc(Number(count)) || ECHO_TAKES);
+    const total = Math.max(1, Math.trunc(Number(count)) || ECHO_TAKES);
     const fixed = value !== '' && value !== null && value !== undefined
         && Number.isFinite(Number(value)) && Number(value) >= 0;
     const first = resolveSeed(value, rand);

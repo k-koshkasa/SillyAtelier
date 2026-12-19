@@ -38,7 +38,7 @@ import { createComfyProgress, comfyPromptBody } from './comfy-progress.js';
 // LoRA machinery. Importing charlora.js also runs its side effects (UI blocks,
 // bridge). applyLoraToWorkflow/workflowEntries/resolveEntryName feed the
 // build-time injection in generateComfyImage; there is no global fetch hook.
-import { applyLoraToWorkflow, workflowEntries, resolveEntryName } from './charlora.js';
+import { applyLoraToWorkflow, workflowEntries, resolveEntryName, mountCharloraSettings } from './charlora.js';
 import {
     addToLibrary,
     entryKey,
@@ -67,7 +67,7 @@ import { SETTINGS_TABS, defaultTab } from './settings-tabs.js';
 import { HEALTH_DOWN, HEALTH_UP, createComfyHealth } from './health.js';
 import { autoEveryReplyMode, shouldAutoReply, toggleEveryReply } from './auto.js';
 import { makeWindowDraggable } from './window-drag.js';
-import { ECHO_TAKES, echoSeeds, prepare, composePrompt } from './graph.js';
+import { echoSeeds, normalizeEchoCount, prepare, composePrompt } from './graph.js';
 import {
     MAX_REFS,
     REF_DIR,
@@ -2460,10 +2460,10 @@ async function generatePicture(modeKey, trigger, { quietError = false, attachTo 
         // References resolved (and baked) before the scene so the scene can use them.
         const refs = await prepareReferences(tags, imagePrompt, state, sceneContextText(), preparedSlot);
         throwIfCancelled(run);
-        // Echo: one LLM prompt, three ComfyUI renders with distinct seeds inside
+        // Echo: one LLM prompt, N ComfyUI renders with distinct seeds inside
         // one VRAM handoff. Background mode sets a single wallpaper, so it stays one take.
         const echoSeedsForRun = state.echo === true && modeKey !== 7
-            ? echoSeeds(ECHO_TAKES, state.seed)
+            ? echoSeeds(normalizeEchoCount(state.echo_count), state.seed)
             : undefined;
         const { results, handoff } = await runComfy(imagePrompt, orientation, refs, {
             prepared: preparedSlot,
@@ -3415,6 +3415,7 @@ function renderComposeSection(host) {
             pov: settings().pov_every_message === true,
             scenario: settings().scenario_every_message === true,
             echo: settings().echo === true,
+            echoCount: normalizeEchoCount(settings().echo_count),
             noThink: settings().no_think_rounds === true,
         }),
         isBusy: () => activeRun !== null,
@@ -3436,8 +3437,16 @@ function renderComposeSection(host) {
             now.echo = now.echo !== true;
             saveSettingsDebounced();
             setStatus(now.echo
-                ? `Echo: on — each draw makes ${ECHO_TAKES} takes with different seeds.`
+                ? `Echo: on — each draw makes ${normalizeEchoCount(now.echo_count)} takes with different seeds.`
                 : 'Echo: off — single pictures again.', 'info');
+        },
+        onEchoCount: (count) => {
+            const now = settings();
+            now.echo_count = normalizeEchoCount(count);
+            saveSettingsDebounced();
+            if (now.echo === true) {
+                setStatus(`Echo: ${now.echo_count} take${now.echo_count === 1 ? '' : 's'} per draw.`, 'info');
+            }
         },
         onToggleNoThink: () => {
             const now = settings();
@@ -3476,6 +3485,9 @@ function renderDebugSection(host) {
 function renderSettingsSection(host) {
     if (!settingsSectionBound) {
         settingsSectionBound = buildSettingsSection(host);
+        // Character LoRA is bundled: its settings live in this folio's LoRA
+        // tab, not as a separate drawer in SillyTavern's extensions menu.
+        mountCharloraSettings();
     }
     return { refresh: () => {} };
 }
@@ -4038,20 +4050,18 @@ function buildSettingsPanel() {
         container.className = 'extension_container';
         host.appendChild(container);
     }
+    // Plain SillyTavern drawer: the header and buttons are styled by the
+    // active ST theme, exactly like the stock extensions' own settings.
     container.insertAdjacentHTML('beforeend', `
-        <div id="krea2_gen_panel" class="k2a-sd-card">
-            <div class="k2a-sd-seal" aria-hidden="true">SA</div>
-            <div class="k2a-sd-copy">
-                <span class="k2a-eyebrow">Silly</span>
-                <b class="k2a-sd-title">Atelier</b>
-                <span class="k2a-sd-note">Image generation, references, LoRA library, call log and settings.</span>
-                <div class="k2a-sd-actions">
-                    <button type="button" id="krea2_gen_sd_open" class="k2a-btn k2a-btn-primary k2a-btn-sm">
-                        <span>Open Atelier</span><span class="k2a-btn-orb">${glyph('arrow-ne')}</span>
-                    </button>
-                    <button type="button" id="krea2_gen_sd_settings" class="k2a-btn k2a-btn-outline k2a-btn-sm">
-                        ${glyph('dials')}<span>Settings</span>
-                    </button>
+        <div id="krea2_gen_panel" class="inline-drawer">
+            <div class="inline-drawer-toggle inline-drawer-header">
+                <b>SillyAtelier</b>
+                <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+            </div>
+            <div class="inline-drawer-content">
+                <div class="flex-container flexGap5">
+                    <button type="button" id="krea2_gen_sd_open" class="menu_button">Open Atelier</button>
+                    <button type="button" id="krea2_gen_sd_settings" class="menu_button">Settings</button>
                 </div>
             </div>
         </div>`);
@@ -4061,10 +4071,10 @@ function buildSettingsPanel() {
 }
 
 /**
- * The launcher card lives in SillyTavern's extension-settings block
+ * The SillyAtelier drawer lives in SillyTavern's extension-settings block
  * (#extensions_settings, falling back to #extensions_settings2). If this
  * module happens to run before that markup exists, retry instead of losing
- * the whole card for the session.
+ * the drawer for the session.
  */
 function scheduleSettingsPanel() {
     if (buildSettingsPanel()) {

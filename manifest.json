@@ -6,7 +6,7 @@
     "js": "index.js",
     "css": "style.css",
     "author": "local",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "homePage": "",
     "auto_update": false,
     "description": "Draws images inside SillyTavern roleplay: the chat LLM writes the prompt, ComfyUI renders it, and a VRAM handoff lets one GPU take turns between the chat LLM and the image model. Includes an Atelier Compose panel, POV/Scenario every-reply switches, Echo (3 takes per prompt, one handoff), reference board, LoRA library and debug log."
