@@ -20,7 +20,9 @@
 #charlora-block,
 #charlora-block *,
 #charlora-settings,
-#charlora-settings *,
+#charlora-settings * {
+    text-shadow: none;
+}
 
 /* ============================ tokens ============================ */
 :root {
