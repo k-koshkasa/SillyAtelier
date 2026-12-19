@@ -279,18 +279,12 @@ never to ComfyUI.
   target Krea 2 / Flux-family models; other models need your own workflow (and
   possibly an adapted preset).
 - Some runtime DOM ids and events still say `krea2`; they are not persisted paths.
-- **Security:** the relay plugin is loopback-only, GET/POST only, no redirects,
-  behind SillyTavern's login and CSRF middleware. Engine keys go only to the
-  selected backend. The Debug log stays in memory; Copy log snapshots can
-  contain private chat and prompts.
 
 ---
 
 ## Development
 
-- Unit tests and the UI harness are maintained outside this repository (`test/`
-  is untracked); 459 cases, Node 20+, no test dependencies. Run
-  `node --test *.test.mjs` from the separate tests folder.
+- Unit tests and the UI harness are maintained outside this repository.
 - Source layout: `index.js` (pipeline and wiring), `prompt.js` (writer
   requests), `graph.js` (placeholders, refs wiring, seed logic), `sampling.js`,
   `vram.js` (handoff), `auto.js` (every-reply gates), `refs.js` (reference
@@ -299,6 +293,9 @@ never to ComfyUI.
   sections), `server-plugin/sillyatelier-relay/` (optional ST plugin),
   `comfy/nodes/krea2_refs/` (optional ComfyUI node pack),
   `workflows/Krea2-T2I-ST.json` (bundled workflow).
-- Legacy pre-release names (`Krea2Gen`, `krea2_gen`, `krea2refs`, …) keep working
-  through read aliases and the relay plugin's one-time migration.
+- **Security:** the relay plugin is loopback-only, GET/POST only, no redirects,
+  behind SillyTavern's login and CSRF middleware. Engine keys go only to the
+  selected backend. The Debug log stays in memory; Copy log snapshots can
+  contain private chat and prompts.
 - License: GPL-3.0 (see `LICENSE`).
+- Legal: The extension wires your backends together so `your` models produce output based on `your` provided context. You assume absolute responsibility over what is drawn or written.
