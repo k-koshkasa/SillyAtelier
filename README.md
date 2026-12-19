@@ -11,8 +11,8 @@ between SillyTavern, your LLM backend, and ComfyUI. It ships one starting
 workflow (a Krea 2 text-to-image graph) that you point at your own model files,
 and you still provide and maintain the models, LoRAs, and local services.
 
-- Version 1.21.0 · 459 unit tests (`node --test test/*.test.mjs`) · no runtime
-  dependencies beyond SillyTavern itself.
+- Version 1.21.0 · 459 unit tests (maintained outside this repository) · no
+  runtime dependencies beyond SillyTavern itself.
 
 ---
 
@@ -846,11 +846,12 @@ CharacterLoRA duplicates its UI blocks.
 <details>
 <summary>Development and repository layout</summary>
 
-- Unit tests: `node --test test/*.test.mjs` (Node 20+; 459 tests, no test
-  dependencies).
-- UI harness: `node test/build-ui-harness.mjs --st-public=<SillyTavern>/public`
-  writes `test/ui-harness.html`, which loads the real modules and styles
-  against a stub SillyTavern page.
+- Unit tests are maintained outside this repository (`test/` is not tracked or
+  shipped): 459 cases, Node 20+, no test dependencies. Run them with
+  `node --test *.test.mjs` from the separate tests folder.
+- UI harness: `node build-ui-harness.mjs --st-public=<SillyTavern>/public`
+  (from the same tests folder) writes `ui-harness.html` there, loading the
+  real modules and styles against a stub SillyTavern page.
 - Layout: `index.js` (pipeline and wiring), `prompt.js` (writer request
   building), `graph.js` (workflow placeholders, reference wiring, seed logic),
   `sampling.js` (sampler overrides), `vram.js` (VRAM handoff), `auto.js`

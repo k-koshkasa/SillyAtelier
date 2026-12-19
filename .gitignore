@@ -9,5 +9,5 @@ desktop.ini
 *.swp
 *.log
 
-# generated UI harness (node test/build-ui-harness.mjs)
-test/ui-harness.html
+# tests are maintained outside this repository
+test/

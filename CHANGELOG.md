@@ -18,8 +18,8 @@ Engineering log of what changed in each release and audit round, newest first.
 - Source comments, test workflow fixture and UI placeholders carry no
   installation-specific model names, local filenames or dated development notes.
 - Manifest author and description updated.
-- Generated `test/ui-harness.html` removed from version control (built by
-  `test/build-ui-harness.mjs`).
+- Test suite moved out of the repository to a sibling `../SillyAtelier-tests/`
+  folder; `test/` is untracked and removed from release history.
 - Test count: 459.
 
 ### Fixed
