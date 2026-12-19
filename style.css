@@ -2845,6 +2845,10 @@ textarea.k2a-input {
         0 20px 44px -30px rgba(25, 16, 8, .5),
         inset 0 0 0 1px rgba(var(--k2a-ink-rgb, 34, 28, 22), .14);
     overflow: hidden;
+    /* The character editor is a fixed-height flex column: with overflow:hidden
+       above, the block's automatic minimum size is 0, so flex-shrink would
+       crush it to a slit no matter how the drawer is toggled. Pin its size. */
+    flex-shrink: 0;
 }
 
 #charlora-block .k2a-id-head {
