@@ -299,3 +299,11 @@ never to ComfyUI.
   contain private chat and prompts.
 - License: GPL-3.0 (see `LICENSE`).
 - Legal: The extension wires your backends together so `your` models produce output based on `your` provided context. You assume absolute responsibility over what is drawn or written.
+- **AI Notice.** At different stages of development, Qwen 3.8 FN, 
+  Qwen 4 35B A3B, Deepseek 4.1 Flash (cloud) were used in coding, reviewing 
+  and conducting security audits via Hermes. Design direction, 
+  reviewing, testing, and some of the code was human, 
+  most of the executive code was machine-generated and machine-reviewed
+  with limited human review post-pipeline. Without AI tool
+  assistance, the idea would probably have never reached a
+  finalized artifact state. WYSIWYG. 
