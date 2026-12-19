@@ -190,8 +190,7 @@ human-written usage rules:
   round** lets a tool-enabled LLM pass (`SillyAtelierListLoras`) choose LoRAs
   before the prompt is written (one extra completion).
 
-**Character LoRA** is bundled — there is no separate extension or drawer.
-Settings are in **Atelier → Settings → LoRA**: root folders, trigger separator,
+**Character LoRA** Settings are in **Atelier → Settings → LoRA**: root folders, trigger separator,
 **Always-on LoRAs** (`path | trigger | strength`) and **Bulk add**
 (`name | trigger | weight | lock`). Per-character entries live in the character
 editor under Advanced Definitions. The stack is always-on roots → character
