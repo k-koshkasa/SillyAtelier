@@ -1,76 +1,266 @@
 # SillyAtelier
 
-SillyAtelier draws images inside SillyTavern roleplay. The chat LLM writes the
-image prompt from the live scene, ComfyUI renders it, and an in-extension
-**VRAM handoff** lets the language model and the image model take turns on one
-GPU: the chat's KV cache is saved before the render and restored after, so the
-conversation survives the handoff and the next chat turn comes back warm.
+Image orchestration for SillyTavern on a single GPU.
 
-Character LoRAs, a per-chat reference board of images, model-requested pictures
-and a curated LoRA library with human-written "when to use" rules are built in.
+SillyAtelier connects a self-hosted SillyTavern roleplay to a self-hosted
+ComfyUI instance. The chat LLM describes the current scene as a
+diffusion-oriented prompt, SillyAtelier translates that prompt and the user's
+choices into the configured ComfyUI workflow, and a VRAM handoff lets the
+language model and the image model take turns on one GPU.
 
-- Version 1.20.0 · 454 unit tests (`node --test test/*.test.mjs`) · no external
-  runtime dependencies beyond SillyTavern itself.
+SillyAtelier does not bundle models, LoRAs, workflows, samplers, or any image
+capability that your local backend does not already provide. It is an
+orchestration layer between SillyTavern, your LLM backend, and ComfyUI. You
+still provide and maintain the models, workflows, LoRAs, and local services.
+
+- Version 1.20.0 · 454 unit tests (`node --test test/*.test.mjs`) · no runtime
+  dependencies beyond SillyTavern itself.
 
 ---
 
-## Install
+## Introduction
 
-### What you need
+A stock SillyTavern chat has no idea what your ComfyUI setup looks like. A
+prompt bridge can pass a sentence to ComfyUI, but it does not know which
+characters are in frame, what they are wearing, which LoRA files exist, when
+each LoRA should apply, or how to keep a location visually consistent from one
+reply to the next. On a single GPU it also has to decide which model gets the
+VRAM right now.
 
-**Required**
+SillyAtelier sits in that gap. It treats the chat LLM as the prompt writer and
+planner, the ComfyUI workflow as the renderer, and the GPU as a resource to be
+scheduled. The user concentrates on the scene; SillyAtelier coordinates the
+machinery that produces its image.
 
-1. **SillyTavern with a chat-completion source connected to a model.** The
-   prompt writer *is* your chat LLM — it rebuilds the chat-completion request
-   while writing the image prompt. Text-completion sources do not trigger the
-   rebuild, so the extension does nothing useful there.
-2. **A running ComfyUI** plus a workflow saved in SillyTavern in **API prompt
-   format** (the JSON you export from ComfyUI's *Save (API)*, not the UI-graph
-   format). The stock `stable-diffusion` extension does **not** need to be
-   installed or enabled — SillyAtelier calls SillyTavern's server-side
-   `/api/sd/comfy/*` routes, which exist either way.
-3. **This folder** copied to
-   `<SillyTavern>/public/scripts/extensions/third-party/SillyTavern-SillyAtelier/`,
-   then reload the page and enable **SillyAtelier** in the extension menu.
+The workflow it orchestrates:
 
-**Optional — each one unlocks a feature**
+1. The user requests an image in the context of an ongoing roleplay.
+2. The chat LLM interprets the scene and writes a diffusion-oriented prompt.
+3. It can select suitable LoRAs, adjust tunable LoRA strengths, choose image
+   orientation, and request visual references from the chat's reference board.
+4. SillyAtelier translates those decisions into the configured ComfyUI
+   workflow.
+5. If the LLM and ComfyUI cannot both fit in VRAM, it temporarily releases the
+   LLM, gives the GPU to ComfyUI, and restores the LLM afterwards.
+6. The resulting image is returned to the chat.
+
+It is built for people who already run SillyTavern with a chat-completion
+backend and a working ComfyUI install, most often on one Windows machine with a
+single GPU.
+
+---
+
+## Capabilities
+
+Three capabilities distinguish SillyAtelier from a simple prompt forwarder.
+
+- **Semantic LoRA selection.** A curated, global LoRA library stores what each
+  LoRA does and when it should be used, in your own words. The LLM chooses by
+  meaning and usage rules instead of guessing from filenames, and tunable LoRAs
+  can be given a strength for the picture.
+- **Persistent visual continuity.** A per-chat **Reference Board** stores
+  reusable images of locations, outfits, people, props, and styles. They are
+  fed back to the reference encoder, so a place or outfit can stay consistent
+  without training a dedicated LoRA for it.
+- **Single-GPU orchestration.** The **VRAM handoff** saves the chat's KV cache,
+  unloads the LLM, waits for ComfyUI's memory, renders, and then frees ComfyUI
+  and restores the LLM backend.
+
+The user-facing entry point is **Atelier Compose**: a set of task-specific
+actions (a recipe card per image intent, plus a free-text box) that turn an
+intention such as "depict this scene", "draw a portrait of this character", or
+"show the place alone" into an image-generation request.
+
+### What it does
+
+- Writes image prompts with your chat LLM from the live chat, character card,
+  persona, scenario, and recent messages.
+- Turns those prompts into an existing ComfyUI workflow using placeholders and
+  overrides.
+- Offers nine generation modes, automatic every-reply drawing, multi-take Echo
+  draws, a one-click POV shortcut, and model-requested images.
+- Maintains a per-chat reference board and a global LoRA library.
+- Manages per-character and always-on LoRAs (the former CharacterLoRA
+  extension is bundled).
+- Shares one GPU between the LLM backend and ComfyUI.
+- Records every prompt request, workflow graph, response, and error in an
+  in-memory debug log.
+
+### What it does not do
+
+- It does not install or manage SillyTavern, ComfyUI, models, samplers, or
+  LoRA files.
+- It does not supply an image model or train LoRAs.
+- It does not write ComfyUI workflows for you; you import an API-format
+  workflow and SillyAtelier fills in the parts you configured.
+- Text-completion sources are not supported; the prompt writer needs
+  SillyTavern's chat-completion request rebuild.
+
+### Global configuration vs per-chat memory
+
+Global configuration belongs to the extension's Settings and is shared by every
+chat: the ComfyUI URL and workflow, model overrides, sampling values, handoff
+engine and URLs, the LoRA library, CharacterLoRA settings (roots, always-on
+LoRAs, per-character entries), and the Compose switches.
+
+Per-chat visual memory belongs to the chat itself: the Reference Board and its
+pinned/frozen concepts, plus chat-level scenario overrides. The Reference Board
+travels with the chat, while the LoRA library and backend settings stay with the
+installation.
+
+### Feature overview
+
+| Feature | Where | Summary |
+| --- | --- | --- |
+| Compose recipes and modes | Atelier → Compose | Nine ways to ask for a picture, written by the chat LLM |
+| Every-reply switches | Atelier → Compose | Draw POV or Scenario automatically for each new reply |
+| Echo | Atelier → Compose | Render N takes of one prompt with different seeds in one handoff |
+| Model-requested images | Optional tool | The chat model asks for a picture mid-reply |
+| Reference Board | Atelier → References | Per-chat reusable visual references |
+| LoRA Library | Atelier → LoRA Library | Global curated LoRAs with usage rules |
+| Character LoRA | Atelier → Settings → LoRA | Per-character and always-on LoRAs |
+| VRAM handoff | Atelier → Settings → Backends | Shares one GPU between LLM and ComfyUI |
+| Workflow and sampling | Atelier → Settings | Placeholders, model overrides, sampler values |
+| Status and debug log | Status line / Atelier → Debug | Live progress, full call history, Copy log |
+
+---
+
+## Requirements
+
+### Required software
+
+1. **SillyTavern** with a **chat-completion** source connected to a model.
+   The prompt writer is your chat LLM; the extension rebuilds the
+   chat-completion request while writing an image prompt.
+2. **A running ComfyUI** with a workflow saved in SillyTavern in **API prompt
+   format** (the JSON from ComfyUI's *Save (API)*, not the UI-graph format).
+   The stock `stable-diffusion` extension does not need to be installed or
+   enabled; SillyAtelier uses SillyTavern's `/api/sd/comfy/*` server routes,
+   which exist either way.
+3. **This extension** in
+   `<SillyTavern>/public/scripts/extensions/third-party/SillyTavern-SillyAtelier/`.
+
+Nothing is pre-filled. The ComfyUI URL, workflow, model overrides, sampling
+values, and handoff engine start empty or off. A generation started without the
+required two values stops with a named error instead of posting an empty
+endpoint.
+
+### Tested configurations
+
+| Component | Tested | Notes |
+| --- | --- | --- |
+| ComfyUI via SillyTavern `/api/sd/comfy/*` routes | Yes | The render path |
+| llama.cpp via llama-swap | Yes | Full handoff: KV slot save, unload, restore, wake |
+| Basalt direct | Yes | `/v1/status`, `/v1/unload`, `/v1/load` |
+| Basalt via llama-swap | Yes | Includes Basalt alias wake verification |
+| Relay plugin (`server-plugin/sillyatelier-relay/`) | Yes | Needed for https, LAN, and phone pages |
+
+### Potentially compatible — untested
+
+These handoff engines are coded but were not exercised end to end: Strata /
+PolyStrata, vLLM, KoboldCpp (admin), and a bare llama-server (slot-only, no
+unload/wake routes). Select them through the generic Backend URL / Backend
+model / Backend key fields. The key is sent only to the engine, never to
+ComfyUI.
+
+### Optional integrations
 
 | Add this | For this |
 | --- | --- |
-| The **relay plugin** (`server-plugin/sillyatelier-relay/`, steps below) | Using SillyTavern over an **https page, a LAN address or a phone**, where the browser cannot reach plain-http loopback services (ComfyUI, llama-swap, Basalt). Without it those legs degrade to direct browser fetches. |
-| ComfyUI started with **`--enable-cors-header`** | Any leg where the *browser itself* talks to ComfyUI (reference upload, sampling vocabulary, handoff VRAM polling when no relay answers). Without the flag ComfyUI's origin middleware 403s browser-origin `/system_stats` and `/free` calls and VRAM never actually frees. |
-| The **`krea2_refs` node pack** (`comfy/nodes/krea2_refs/`) | The reference board's dedicated encoder. Any ComfyUI node taking clip + prompt + IMAGE inputs also works — the extension auto-discovers one via `/object_info`. |
-| **lora-manager** on ComfyUI | LoRA discovery and metadata (disk scan, Civitai keywords, descriptions) for the LoRA library. A convenience, not a requirement — add one manually in the library instead. |
-| **SillyTavern-GenStatus** | Routing status lines into the shared status bar instead of toasts. Falls back automatically. |
+| The relay plugin (`server-plugin/sillyatelier-relay/`) | Using SillyTavern over an https page, a LAN address, or a phone, where the browser cannot reach plain-http loopback services. Without it those legs fall back to direct browser fetches. |
+| ComfyUI started with `--enable-cors-header` | Any leg where the browser itself talks to ComfyUI when no relay plugin answers: reference upload, sampling vocabulary, handoff VRAM polling. Without it, browser-origin `/system_stats` and `/free` calls are refused and VRAM may not free. |
+| The `krea2_refs` node pack (`comfy/nodes/krea2_refs/`) | The Reference Board's dedicated encoder. Any ComfyUI node that takes clip + prompt + IMAGE inputs also works; SillyAtelier auto-discovers one via `/object_info`. |
+| lora-manager on ComfyUI | LoRA discovery and metadata for the LoRA Library. Optional: add a LoRA manually in the library instead. |
+| SillyTavern-GenStatus | A shared status line above the chat input. SillyAtelier falls back to toasts when it is absent. |
 
-Nothing is pre-filled: ComfyUI URL, workflow, handoff engine, model overrides
-and every sampling value start empty or off. A generation started without the
-two required values stops with a named error instead of posting an empty
-endpoint.
+---
 
-### Steps
+## Installation and setup
 
-1. Copy the folder into `third-party/`, reload SillyTavern, enable the
-   extension. A settings card appears in the normal extensions-settings block;
-   the wand button in the message actions opens the Atelier.
-2. **Settings → ComfyUI**: set **ComfyUI URL** and pick the **Workflow**
-   (the dropdown lists workflows saved in SillyTavern). Optionally pick the
-   diffusion model and text encoder overrides.
-3. **For one-GPU sharing — Settings → Backends**: pick the **LLM handoff
-   engine** (`llama-swap` or `Basalt`; `Auto` = Basalt when only a Basalt URL
-   is set) and its URL. An empty URL disables the handoff; the ComfyUI half
-   still runs.
-4. **Relay plugin (recommended for anything but a local http page):** copy
-   `server-plugin/sillyatelier-relay/` to `<SillyTavern>/plugins/`, set
-   `enableServerPlugins: true` in `<SillyTavern>/config.yaml`, restart
-   SillyTavern. The extension finds it automatically; no further configuration.
-5. **Reference board (optional):** copy `comfy/nodes/krea2_refs/` to
-   `<ComfyUI>/custom_nodes/krea2_refs/` and restart ComfyUI (or rely on
-   auto-discovery of another encoder node). Then make the reference folder one
-   real directory both sides can see — the real directory lives on the
-   **ComfyUI** side, the junction on the SillyTavern side (the other way
-   around fails on ComfyUI ≥ 0.48, whose path-containment check realpaths both
-   operands):
+### 1. Install the extension
+
+Copy the folder to
+`<SillyTavern>/public/scripts/extensions/third-party/SillyTavern-SillyAtelier/`,
+reload the SillyTavern page, and enable **SillyAtelier** in the extensions
+menu. Its settings drawer appears in SillyTavern's extensions block, and the
+wand entry in the message actions opens the Atelier.
+
+### 2. Connect ComfyUI
+
+Open **Atelier → Settings → ComfyUI** and set:
+
+- **ComfyUI URL** — for example `http://127.0.0.1:8188`.
+- **Workflow** — pick one of the workflows saved in SillyTavern.
+- Optionally a diffusion model override and a text encoder override; leave
+  empty to keep whatever the workflow uses.
+
+<details>
+<summary>Workflow setup details</summary>
+
+- The workflow must be in ComfyUI's API prompt format. UI-graph JSON is not
+  accepted.
+- Placeholders are optional. Workflows may use `%prompt%`, `%width%`,
+  `%height%`, `%seed%`, `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`, and
+  `%flow%`. A placeholder that needs a value you did not set fails with the
+  missing name; a placeholder you do not use is ignored.
+- Model and encoder overrides are written only when you select them. Sampling
+  settings (steps, sampler, scheduler, flow shift, flow mode) are written into
+  the sampler and model-sampling nodes that declare those inputs.
+- Extra custom placeholders can be defined in the settings store as
+  `comfy_placeholders`, an array of `{ "find": "name", "replace": "value" }`
+  objects, and used as `%name%` in the workflow.
+
+</details>
+
+### 3. Configure a single-GPU handoff (optional)
+
+Open **Atelier → Settings → Backends**:
+
+- Pick the **LLM handoff engine**: `llama-swap`, `Basalt`, or `Auto`
+  (`Auto` uses Basalt when only a Basalt URL is set, otherwise llama-swap).
+- Enter the **llama-swap URL** and/or **Basalt URL**. An empty URL disables
+  that handoff; the ComfyUI half still runs.
+- For Basalt, an API key can be set if your server requires one.
+
+If LLM and ComfyUI already fit in VRAM together, leave the handoff empty.
+
+<details>
+<summary>What each handoff engine needs</summary>
+
+- **llama-swap** — the model entry must allow a KV slot save
+  (`--slot-save-path` on the llama-server entry) for the roleplay context to be
+  restored. Without it the model wakes with an empty cache and the next turn
+  re-prefills.
+- **Basalt** — on Windows, unloading ends the engine and its KV cache. Start
+  Basalt with `--conversation-cache-disk-mib` so conversations of 8192 tokens
+  or more survive on disk. Start it with `--cors-origin <your ST origin>` when
+  not using the relay plugin.
+- The generic **Backend URL / Backend model / Backend key** fields are for the
+  untested engines listed under Requirements.
+
+</details>
+
+### 4. Install the relay plugin (recommended)
+
+The relay plugin is needed whenever SillyTavern is opened through https, a LAN
+address, or a phone, because the page cannot reach loopback services directly.
+
+1. Copy `server-plugin/sillyatelier-relay/` to `<SillyTavern>/plugins/`.
+2. Set `enableServerPlugins: true` in `<SillyTavern>/config.yaml`.
+3. Restart SillyTavern.
+
+The extension finds the plugin automatically. On a plain local http page with
+no plugin, it falls back to direct fetches.
+
+### 5. Set up the Reference Board encoder (optional)
+
+1. Copy `comfy/nodes/krea2_refs/` to `<ComfyUI>/custom_nodes/krea2_refs/` and
+   restart ComfyUI, or rely on auto-discovery of another encoder node that
+   accepts images.
+2. Make the reference folder visible to both sides: the real directory belongs
+   on the **ComfyUI** side and the junction/symlink on the **SillyTavern**
+   side. (The reverse fails on ComfyUI 0.48 and newer because its path check
+   resolves both operands.)
 
    ```bat
    :: Windows (cmd). Replace the angle-bracket paths.
@@ -85,263 +275,500 @@ endpoint.
          <SillyTavern>/data/default-user/user/images/SillyAtelier-refs
    ```
 
-6. **Smoke test:** Compose → any recipe card. The status line above the chat
-   input tracks every phase; the Debug section shows the full call log.
+### 6. Verify the setup
+
+Open **Atelier → Compose** and click any recipe card, or use the free-text box.
+The status line tracks the phases: saving the roleplay context, unloading the
+LLM, waiting for VRAM, ComfyUI stages, attaching the image, and restoring the
+LLM. The **Debug** section shows the full call log.
+
+Expected result on a working install: the picture is attached to the latest
+character reply (or added as its own message when there is no character turn),
+and the next chat reply stays warm when a handoff engine is configured.
 
 ---
 
-## Features
+## Using the extension
 
-### LLM-written image prompts
+### Compose recipes and image-generation modes
 
-One click — a Compose recipe card, a slash command, the POV shortcut, an
-every-reply switch, or the model's own tool call — and the chat LLM writes a
-complete image prompt from the live scene. SillyAtelier packs it into your
-ComfyUI workflow, renders it, and attaches the picture to the chat. Modes
-decide *what* the picture is about:
+Open Atelier from the wand entry. Compose presents the generation modes as
+recipe cards grouped into **Cast & scene** and **From the conversation**, a
+free-text draw box, and the chat switches.
 
-- **Character** (0) · **User** (1) · **Scenario** (2) · **Raw last message** (3)
-- **Last message** (4) · **Face close-up** (5) · **Background** (7)
-- **POV (last message)** (8) · **Free** (11, your own description)
+| Mode | Card | What it depicts |
+| --- | --- | --- |
+| 0 | Character | The character as this chat has built them |
+| 1 | User | Your persona as this chat has built you |
+| 2 | Scenario | The current scene, with everyone in it |
+| 3 | Raw last message | The last reply, taken literally |
+| 4 | Last message | The moment the last reply describes |
+| 5 | Face close-up | Head and shoulders, closely framed |
+| 7 | Background | The place alone, no people in frame |
+| 8 | POV (last message) | Through the player's eyes, at their height |
+| 11 | Free | The description you type in the box |
+
+Each mode also decides what the writer sees: the character sheet, the persona
+(for modes that mention the user), the scenario (Scenario mode), and how the
+newest message is presented (as the picture itself, as the place, as evidence
+for the framing, or through the player's eyes).
 
 <details>
-<summary>How it works</summary>
+<summary>How the prompt writer works</summary>
 
-- The bundled preset `sillyatelier.txt` is the only thing in the system slot
-  of the generation request: a four-pass method (inventory the frame, walk it,
-  set the text, light-then-close), positional phrasing, material/colour rules,
-  a 300–500 word target and dialect guardrails (no tags, no negative prompt, no
-  invented identity). The roleplay preset is absent while an image prompt is
-  written.
-- Reply contract: `===SEGMENT: Enhanced prompt===` followed by prose that
-  begins `portrait, ` or `landscape, ` (the word picks the request's short/long
-  sides). Parsing is fence-tolerant; the whole reply is the fallback if the
-  marker is missing.
-- The writer request is rebuilt from the live chat: character sheet, persona
-  (only for modes whose brief names `{{user}}`), scenario (Scenario mode),
-  recent turns trimmed to a budget derived from your chat-completion context
-  size (`openai_max_context` − `openai_max_tokens`), then the brief. Full
-  request and reply are recorded in the Debug log.
+- The bundled preset `sillyatelier.txt` occupies the system slot of the writer
+  request. It contains a four-pass method (inventory the frame, walk it, set
+  the text, light then close), positional phrasing, material and colour rules,
+  a 300-500 word target, and guardrails: no tag lists, no negative prompt, no
+  invented identity, every person is an adult. The roleplay preset is absent
+  while an image prompt is written.
+- The reply contract is `===SEGMENT: Enhanced prompt===` followed by prose that
+  begins with `portrait, ` or `landscape, `. That word picks which of the
+  configured short/long sides becomes width or height. Parsing tolerates code
+  fences; if the marker is missing the whole reply is used.
+- The request is rebuilt from the live chat rather than the trimmed prompt
+  manager view: character sheet, persona, scenario when relevant, then recent
+  turns. The history budget is derived from your chat-completion settings
+  (`openai_max_context` minus `openai_max_tokens`, at roughly three characters
+  per token), newest turns first.
+- Full request and reply are recorded in the Debug log.
+- The writer round needs a chat-completion source. Text-completion sources do
+  not trigger the rebuild.
+
 </details>
 
-### Atelier Compose
+### Automatic image requests from the LLM
 
-The wand button opens **SillyAtelier** as a centred folio or a docked side
-panel, with three skins (Editorial, Flow, Adaptive). **Compose** holds the
-recipe cards, the free-text draw box and the chat switches:
+There are three ways an image can be requested without clicking a Compose card.
 
-- **POV every reply** — every finished assistant message gets a first-person
-  picture of that message, attached as it lands.
+**Every-reply switches** (Atelier → Compose):
+
+- **POV every reply** — each finished assistant message gets a first-person
+  picture of that message.
 - **Scenario every reply** — the same, but the picture is the chat's scenario
-  (mode 2). It is **exclusive with POV every reply**: turning one on turns the
-  other off, so one reply gets exactly one automatic picture.
-- **Echo** — each draw renders **N takes of the same prompt with different
-  ComfyUI seeds** back to back, inside a single VRAM handoff, and attaches all
-  of them to the message before the GPU goes back to the chat LLM. The number
-  of takes is set in the **Echo takes** field under the switch (1–99, default
-  3).
-- **No-thinking image rounds** — the writer's quiet call and the curation
-  round send `enable_thinking: false` (via `custom_include_body`), so a
-  reasoning backend answers the picture prompt directly. Ordinary chat is
-  untouched.
-- **Reference board** and **Debug log** links open those sections.
+  (mode 2).
+- These two are exclusive: turning one on turns the other off, so one reply
+  gets exactly one automatic picture.
 
-Echo details: the LLM prompt is written once; only the seed changes between
-takes. A fixed **Seed** in Settings runs `seed, seed+1, seed+2, …`
-(reproducible); an empty or negative seed draws distinct random seeds. The
-seed is written both into `%seed%` placeholders and directly into sampler
-nodes that declare `seed` / `noise_seed`, so workflows without the placeholder
-still get distinct takes. Background mode (7) always renders a single image.
-All takes are saved under distinct file names and attached to the same message
-before the handoff's free/wake legs run.
+**Echo** (Atelier → Compose):
 
-### One-GPU sharing — the VRAM handoff
+- When on, each draw renders several takes of the same prompt with different
+  ComfyUI seeds, back to back, inside one VRAM handoff, and attaches all of
+  them before the GPU goes back to the chat LLM.
+- Set the number of takes in the **Echo takes** field under the switch (1-99,
+  default 3).
+- Background mode (7) always renders a single image.
 
-With a handoff engine configured, every image request runs a full GPU turn:
-save the chat's KV cache → unload the LLM → wait for ComfyUI VRAM → render →
-deliver the picture → free ComfyUI → load the LLM back. A 16 GB card runs both
-the roleplay model and the image model with no manual swapping, and the next
-chat turn is warm *with its roleplay state intact*.
+**Model-requested images** (Settings → Behaviour, off by default):
+
+- With **Let the model request images itself** enabled, the chat model receives
+  a `SillyAtelierGenerateImage` tool. It supplies the moment in plain words and
+  an optional framing mode; the picture lands attached to that reply once the
+  reply finishes.
+- Text-form calls are also handled: if a model pastes the call JSON into its
+  reply instead of using the function channel, the extension picks it up,
+  strips the JSON, and queues the request.
+- The tool is unregistered while ComfyUI is unreachable or the extension is
+  disabled.
 
 <details>
-<summary>How it works</summary>
+<summary>How automatic and tool requests are scheduled</summary>
 
-The loop lives in `vram.js` (`createVramHandoff`), DOM-free and
-dependency-injected, so its exact request sequence is unit-tested
-(`test/vram.test.mjs` drives a scripted llama-swap/Basalt/ComfyUI through
-every path). Engine selection only changes which routes do offload and
-restore; a backend that cannot offload still runs the ComfyUI half and says so.
+- The every-reply gate never fires from inside SillyAtelier's own quiet prompt,
+  never fires while a reply is still streaming, and stands down when the model
+  asked for a picture itself. It retries briefly if the chat is still
+  generating when a turn ends, and records the message key (index, swipe id,
+  text length) so the same reply is not drawn twice. A new reply, a swipe, or
+  an edit re-arms it.
+- The tool handler does not call ComfyUI during generation. It queues the
+  request (up to three) and returns; after `GENERATION_ENDED` the normal
+  pipeline runs. If the quiet writer round fails, the model's own description
+  is drawn verbatim as a fallback.
+- Echo writes the LLM prompt once. A fixed **Seed** in Settings runs
+  `seed, seed+1, seed+2, ...`; an empty or negative seed produces distinct
+  random seeds. The seed is applied both to `%seed%` placeholders and directly
+  to sampler nodes declaring `seed` or `noise_seed`, so workflows without the
+  placeholder still get distinct takes. Takes are saved under distinct file
+  names and attached to the same message.
+
+</details>
+
+### Per-chat Reference Board
+
+The **References** section stores reusable visual concepts for the current
+chat. Each concept has a kind (location, outfit, prop, style, or person), a
+label, an image, and optional aliases.
+
+- **Bake a concept**: give it a kind and label; the LLM writes a description
+  (or a local template is used) and ComfyUI renders the reference at the
+  configured short side.
+- **Pin** a concept to force it into the next picture. A pin is one-shot and is
+  cleared after use.
+- **Freeze** a concept to stop it from being re-baked or updated automatically.
+- **Detail size** sets the detail resolution used when the reference is sent to
+  the encoder.
+- **All chats** switches the board to a read-only browser that scans every
+  saved chat's boards.
+
+Matched concepts (by label and aliases in the prompt, plus pinned ones) are
+wired into the workflow through the reference encoder. The prompt gets
+`Picture N` clauses naming which image is which.
+
+<details>
+<summary>Reference wiring details</summary>
+
+- The encoder node is the `refs_node` setting, or the first candidate class
+  whose `/object_info` accepts images (`Krea2RefsEncode`,
+  `TextEncodeQwenImageEditPlus`, `TextEncodeQwenImageEdit`,
+  `Krea2EditGroundedEncode`, then any node that fits).
+- Up to `MAX_REFS` references are sent per picture. Each reference is uploaded
+  from the SillyTavern side to ComfyUI's input folder under a shared name.
+- Reference bakes run inside the same VRAM handoff cycle as a scene when they
+  happen during a scene request; a bake started from the board opens its own
+  run.
+- The all-chats browser reads chat metadata through SillyTavern's own routes
+  and does not open chats. Its scan runs through a small concurrency pool and
+  reports progress.
+- Board data is stored in chat metadata under `sillyatelier_refs`.
+
+</details>
+
+### Global LoRA Library and Character LoRA
+
+**LoRA Library** (Atelier → LoRA Library) is a per-installation collection of
+LoRAs with human-written usage rules:
+
+- **Scan** the ComfyUI disk (through lora-manager when present) to collect
+  installed LoRAs, or **Add a LoRA manually** with path, keyword, and description.
+- Each entry can carry a **WHEN** rule ("when the scene calls for this") and
+  keywords. Draft WHEN lines from the stored description when lora-manager
+  metadata is available.
+- Mark an entry **tunable** with a minimum and maximum strength. For each
+  picture the LLM can pick library LoRAs and, for tunable ones, choose a
+  strength inside the range. A library entry tagged **Identity** is treated as
+  an identity LoRA.
+- The writer sees the library index and can answer with a LoRAs segment. An
+  optional **LoRA curation round** lets a separate tool-enabled LLM pass
+  inspect the library (`SillyAtelierListLoras`) and choose LoRAs before the
+  prompt is written; it costs one extra completion per picture.
+
+**Character LoRA** is bundled into SillyAtelier and no longer exists as a
+separate extension in SillyTavern's extensions menu. Its settings live in
+**Atelier → Settings → LoRA**:
+
+- LoRA root folders and the trigger word separator.
+- **Always-on LoRAs**, one per line as `path | trigger word(s) | strength`.
+  They are spliced into every workflow under the character stack and their
+  trigger is prepended to every prompt.
+- **Bulk add** for many character cards at once: paste lines as
+  `name | trigger word(s) | weight | lock`, filter cards, select, and apply.
+
+Per-character LoRA entries are edited in the character editor under **Advanced
+Definitions** (the Character LoRA block). Data from the former standalone
+extension (card data, settings key, character-editor UI) keeps working without
+migration.
+
+<details>
+<summary>How LoRA injection works</summary>
+
+- Each picture builds a stack in this order: always-on roots, then the active
+  character's entries, then library selections from the curation round.
+  Duplicates by resolved ComfyUI name are dropped; the first occurrence wins.
+- LoRAs are injected into the workflow at build time into the loader nodes the
+  workflow already has (`applyLoraToWorkflow`). There is no global fetch hook.
+- Absolute paths are converted to names relative to the configured LoRA root
+  folders; a path outside those roots is reported.
+- The trigger keyword is prepended to the ComfyUI prompt when missing. Persona
+  identity tokens are rewritten either before ComfyUI sees the prompt or by
+  the writer, depending on **Tell the writer model the LoRA identity tokens**.
+- A missing lora-manager only disables automatic discovery and metadata
+  drafting; manual entries, library rules, and injection still work.
+
+</details>
+
+### GPU/VRAM handoff
+
+With a handoff engine configured, every image request runs a full GPU turn:
+
+save the chat's KV cache → unload the LLM → wait for ComfyUI VRAM → render →
+deliver the picture → free ComfyUI → restore the LLM.
+
+A 16 GB card can run a roleplay model and a diffusion stack without manual
+swapping, and the next chat turn comes back warm with its roleplay state
+intact when the backend supports slot restore.
+
+<details>
+<summary>Request sequence per engine</summary>
 
 **llama-swap** (fronting llama.cpp or Basalt), per image request:
 
-1. *Before* the writer round, `prepare()` saves the chat's KV slot:
-   `/running` finds the resident model, `POST /slots/0?action=save` writes it.
-   Order is the whole point — the writer round prefills the image prompt into
-   slot 0, so a save made after it captures a conversation no chat turn can
-   ever match. A `501` means the entry lacks `--slot-save-path`.
+1. *Before* the writer round, `prepare()` saves the chat's KV slot: `/running`
+   finds the resident model and `POST /slots/0?action=save` writes it. A `501`
+   means the entry lacks `--slot-save-path`.
 2. `POST /api/models/unload` puts the LLM to sleep.
-3. ComfyUI `/system_stats` is polled until `vram_free` ≥ 1200 MB.
-4. The image is generated through ST's `/api/sd/comfy/*` routes.
-5. The picture is saved and attached to the chat **first**; only then does the
-   GPU get handed back (chained, so a second image can never start mid-handoff).
-   With Echo, all three takes render inside this one handoff and all three are
+3. ComfyUI `/system_stats` is polled until `vram_free` is at least 1200 MB.
+4. The image is generated through SillyTavern's `/api/sd/comfy/*` routes.
+5. The picture is saved and attached to the chat first; only then is the GPU
+   handed back. With Echo, all takes render inside this one handoff and are
    attached before step 6.
-6. ComfyUI `/free {unload_models, free_memory}` drops the checkpoints, then
-   VRAM is polled again (`/free` returns immediately; flags apply after the
-   job drains). This leg runs **even when no LLM was resident** — it is what
-   stops ComfyUI from sitting on ~14 GB and blocking the next chat turn.
-7. `POST /upstream/<llm>/slots/0?action=restore` wakes the LLM *and* puts the
-   roleplay KV back (restore == wake). Fallback: `GET /upstream/<llm>/health`
-   boots the model.
-8. Wake verification for a Basalt resident: Basalt 404s `/slots/0`, so the
-   boot leg is followed by a probe (`/v1/status`) and, when `loaded:false`,
-   `POST /v1/load` with the 180 s timeout — naming the model Basalt was
-   *actually serving* (its `model` field captured while warm), not the swap
-   entry name, because aliases are separate models in Basalt's registry.
+6. ComfyUI `/free { unload_models, free_memory }` drops the checkpoints, then
+   VRAM is polled again. This leg runs even when no LLM was resident, so
+   ComfyUI does not keep the card occupied before the next chat turn.
+7. `POST /upstream/<llm>/slots/0?action=restore` wakes the LLM and restores the
+   roleplay KV. Fallback: `GET /upstream/<llm>/health` boots the model.
+8. If the resident is Basalt, `/slots/0` is not available: the boot leg is
+   followed by a `/v1/status` probe and, when `loaded` is false, a
+   `POST /v1/load` naming the model Basalt was actually serving (its alias, not
+   the llama-swap entry name).
 
-**Basalt** directly: `GET /v1/status` lists models → `POST /v1/unload` per
-loaded target (409 while busy = warn and share the card; 401 = wrong key) →
+**Basalt directly**: `GET /v1/status` → `POST /v1/unload` per loaded target
+(`409` while busy means a request is still running; `401` means a wrong key) →
 poll ComfyUI VRAM → generate → deliver → `/free` → `POST /v1/load` per target
-(180 s timeout). Basalt's `/sleep`/`/wake` keeps KV but is Linux-only and
-page-scoped; on Windows an unload ends the engine and the KV cache with it —
-run Basalt with `--conversation-cache-disk-mib` so conversations ≥ 8192 tokens
-survive on disk, and start it with `--cors-origin <your ST origin>` (unless
-requests go through the relay plugin).
+(180 s timeout).
 
-Abort-safe: a cancelled generation still frees ComfyUI and restores the LLM
-(idempotent close on the error path).
+Basalt's `/sleep` and `/wake` keep KV but are Linux-only and page-scoped; on
+Windows an unload ends the engine and the KV cache with it. Run Basalt with
+`--conversation-cache-disk-mib` so conversations of 8192 tokens or more survive
+on disk.
+
+The loop is abort-safe: a cancelled generation still frees ComfyUI and restores
+the LLM through an idempotent close on the error path. The close/wake legs run
+after delivery, chained so a second image cannot start mid-handoff.
+
 </details>
 
-### Reference board — images as references
+### Workflow and sampling configuration
 
-A per-chat board of places, outfits, props, styles and people. Draw a concept
-from the board (an LLM pass describes it, ComfyUI bakes it), pin a concept to
-force it into the next picture, freeze one so it stops being re-baked, or pick
-its detail size. The all-chats browser scans every chat's boards read-only
-through a pool of four and reports progress. Matched concepts are wired into
-the workflow through the reference encoder, with `Picture N` clauses in the
-prompt naming which image is which.
+The **Settings** folio is split into tabs: General, Prompt, LoRA, Backend,
+ComfyUI, and Sampling.
 
-### LoRA injection and library
+- **ComfyUI tab**: URL, workflow, text encoder override, diffusion model
+  override, reference encoder node, and a refresh button for the workflow and
+  model lists.
+- **Sampling tab**: short side, long side, seed, steps, sampler, scheduler,
+  flow mode, and flow shift.
+- Dropdowns for samplers and schedulers are populated from ComfyUI's
+  `/object_info`; when the page cannot reach it, SillyTavern's sampler routes
+  are used as a fallback.
+- Every value left blank or at "Workflow value" leaves the workflow untouched;
+  nothing is invented from defaults.
 
-Always-on root LoRAs, per-character entries and the curated library stack are
-injected into the workflow at build time (`charlora.js`, absorbed from the
-retired CharacterLoRA extension; its data still works). The CharacterLoRA
-extension is bundled and no longer exists as a separate extension: there is no
-separate drawer in SillyTavern's extensions menu, and its settings (LoRA root
-folders, trigger separator, always-on LoRAs, bulk add) live in **SillyAtelier →
-Settings → LoRA**. Per-character LoRAs stay in the character editor → Advanced
-Definitions. The LoRA library scans ComfyUI for installed LoRAs, keeps
-human-written *when to use* rules and keywords, and can optionally run a
-tool-enabled curation round per picture. No lora-manager? **Add a LoRA
-manually** in the library form (path, keyword, description).
+<details>
+<summary>Placeholder and override rules</summary>
 
-### Model-requested images
+- Placeholders are replaced in the graph before sampler settings and LoRA
+  injection. Known placeholders: `%prompt%`, `%width%`, `%height%`, `%seed%`,
+  `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`, `%flow%`; custom ones come
+  from `comfy_placeholders` in the settings store as `{ "find": "...",
+  "replace": "..." }` and are referenced as `%find%`.
+- `%width%` and `%height%` come from the short/long sides according to the
+  orientation the writer chose. An unset side is an error for a workflow that
+  uses it.
+- `%seed%` with an empty or negative Seed setting becomes a random seed; a
+  plain empty seed never turns into seed 0.
+- Sampler-class nodes receive steps, sampler, scheduler, and the other keys
+  they declare, plus `seed` / `noise_seed` when an explicit seed is given.
+  Inputs a node does not declare are never added.
+- Loading a workflow's sampling values as dropdown defaults reads them from the
+  workflow file. Placeholder values show as unset.
 
-With *Let the model request images itself* enabled, the chat model gets a
-`SillyAtelierGenerateImage` tool: it supplies the moment in plain words (plus
-an optional framing mode), the picture lands attached to that reply once the
-reply finishes. Text-form calls — models that paste the JSON into the reply
-instead of using the function channel — are picked up too. The tool handler
-only queues the request; the normal pipeline runs after `GENERATION_ENDED`,
-and the tool is unregistered while ComfyUI is down or the extension is
-disabled.
+</details>
 
-### Workflow and sampling control
+### Generation progress and debugging
 
-- Workflows are API-format JSON with optional `%prompt%`, `%width%`,
-  `%height%`, `%seed%`, `%steps%`, `%sampler%`, `%scheduler%`, `%shift%`,
-  `%flow%` placeholders. Values you leave empty in the panel are never
-  invented; a workflow that needs a placeholder you did not set fails with
-  the missing name.
-- Extra placeholders: `comfy_placeholders` (settings key only) is an array of
-  `{ "find": "name", "replace": "value" }` objects, swapped as
-  `%name%` in the workflow.
-- Steps, sampler, scheduler, flow shift and sampling mode are written into
-  the nodes that declare them (sampler and ModelSampling classes), and the
-  dropdowns are filled from ComfyUI's `/object_info` with ST's sampler routes
-  as a fallback.
-- Reference encoder node: `refs_node` setting, or the first candidate node
-  that accepts images.
+- **Status line**: SillyAtelier reports each phase through the shared status
+  line when **SillyTavern-GenStatus** is installed, and toasts otherwise.
+- **ComfyUI stage progress**: while a picture renders, the status line shows
+  ComfyUI's WebSocket stage (loading models, encoding the prompt, diffusion
+  N/M, decoding, saving). If no socket answers, a seconds counter stands in.
+- **Health gate**: when ComfyUI is unreachable, the image tool is unregistered
+  and generation refuses before the writer round.
+- **Debug log** (Atelier → Debug): every generation is recorded as a run with
+  the writer request as the LLM received it, the parsed prompt, the reference
+  selection, the full workflow graph, the response bytes, and every error.
+  40 runs are kept newest-first in memory only; nothing is written to disk and
+  nothing is sent anywhere.
+- **Copy log** copies a JSON snapshot of the whole history (all runs, full
+  payloads) to the clipboard, or downloads
+  `sillyatelier-debug-log-<timestamp>.json` when the clipboard is unavailable.
 
-### Progress, status and the health gate
+<details>
+<summary>Debug entry kinds</summary>
 
-ComfyUI stage progress (text encoder, sampler steps, VAE) arrives over its
-WebSocket; until it does, the status line shows a seconds counter. When
-ComfyUI is unreachable, the image tool is unregistered and generation refuses
-before the writer round.
+In order per run: `llm` (request and reply), `llm` (parsed prompt and tags),
+`refs` (board at selection time and the wired list with `Picture N` numbers),
+`comfy` (graph summary, exact prompt, full JSON, return stats), `bake` (local
+or LLM prompt and saved concept; a board-drawn reference opens its own run),
+`image`, and `error`. Capture can be switched off; new entries append to the
+open run incrementally.
 
-### Debug log
+</details>
 
-Every generation is recorded as a run: the writer request exactly as the LLM
-received it, the parsed prompt, the reference selection, the full graph JSON,
-the bytes that came back, and every error. In memory only — nothing touches
-disk, nothing is sent anywhere. 40 runs are kept, newest-first. **Copy log**
-copies a JSON snapshot of the entire history (all runs, full payloads) to the
-clipboard, or downloads `sillyatelier-debug-log-<timestamp>.json` when the
-clipboard is unavailable.
+---
+
+## Interface and shortcuts
+
+### Atelier interface
+
+The wand entry in the message actions opens **SillyAtelier** in one of two
+layouts:
+
+- **Unified** — a centred folio over the chat. It is a modal: the chat behind
+  it is inert, page scroll is locked, Tab cycles inside, and Escape closes it
+  unless a SillyTavern popup is in front.
+- **Side** — a panel docked beside the chat column. Drag the header to float,
+  drop against a viewport edge to dock to that side, and resize with the
+  bottom-right grip.
+
+Three skins are available and remembered in settings: **Editorial** (warm paper,
+default), **Flow** (dark glass with aurora gradients), and **Adaptive** (colours
+derived from the active SillyTavern theme and updated live).
+
+Sections: **Compose**, **References**, **LoRA Library**, **Debug**, and
+**Settings**. The Character LoRA block also appears inside the character editor
+under Advanced Definitions.
+
+The SillyAtelier drawer in SillyTavern's own extensions menu is a plain
+SillyTavern inline drawer with **Open Atelier** and **Settings** buttons; its
+header and controls are styled by the active SillyTavern theme, not by the
+Atelier skins.
 
 ### Slash commands and shortcuts
 
-- `/sillyatelier [description]`, `/sillyatelier mode:4 [text]`,
-  `/sillyatelier_cancel` (pre-release aliases `/gen_krea2`,
-  `/gen_krea2_cancel` still work).
-- **POV shortcut:** the last message's actions submenu carries a camera
-  button — one tap draws that message's scene from the player's own eyes
-  (mode 8 pipeline, attached to that message). Switchable off in settings.
-- **Every-reply switches** (Compose card): POV or Scenario, exclusive, as
+- `/sillyatelier [description]` — draw in Free mode (mode 11) with the given
+  description.
+- `/sillyatelier mode:4 [text]` — draw in a chosen mode.
+- `/sillyatelier_cancel` — cancel the picture being made.
+- Pre-release aliases `/gen_krea2` and `/gen_krea2_cancel` still work.
+- **POV shortcut** — the last message's actions submenu carries a camera
+  button that draws that message's scene through the player's eyes and attaches
+  it to that message. It can be switched off in Settings.
+- **POV every reply** / **Scenario every reply** — the Compose switches
   described above.
-- **Echo** (Compose card): N takes per draw (set the count under the switch), one handoff.
+- **Echo** — the multi-take Compose switch described above.
+- **No-thinking image rounds** — Compose switch: sends `enable_thinking: false`
+  with the writer and curation rounds (through `custom_include_body`), so a
+  reasoning backend answers the picture prompt directly. Ordinary chat is
+  untouched.
 
 ---
 
-## Tested configurations
+## Integrations
 
-| Component | Tested | Notes |
+| Component | Role | Required? |
 | --- | --- | --- |
-| ComfyUI + SillyTavern `/api/sd/comfy/*` routes | Yes | The render path |
-| llama.cpp via llama-swap | Yes | Full VRAM handoff: KV slot save, unload, restore, wake |
-| Basalt direct | Yes | `/v1/status`, `/v1/unload`, `/v1/load` |
-| Basalt via llama-swap | Yes | Including the Basalt alias wake verification |
-| Relay plugin (`server-plugin/sillyatelier-relay/`) | Yes | Needed for https/LAN/phone pages |
+| SillyTavern | Host: chat-completion events, settings, chat metadata, server routes | Yes |
+| ComfyUI | Renderer, reached through SillyTavern's `/api/sd/comfy/*` routes | Yes |
+| llama-swap | Tested handoff backend fronting llama.cpp or Basalt | For GPU sharing |
+| Basalt | Tested handoff backend, direct or behind llama-swap | For GPU sharing |
+| Relay plugin (`server-plugin/sillyatelier-relay/`) | Server-side proxy to loopback services for https/LAN/phone pages, plus the one-time legacy data migration | Recommended for non-local pages |
+| `krea2_refs` node pack (`comfy/nodes/krea2_refs/`) | Dedicated reference encoder; any compatible clip + prompt + IMAGE node can substitute | No |
+| lora-manager (ComfyUI) | LoRA discovery and metadata for the LoRA Library | No; manual entries work |
+| SillyTavern-GenStatus | Shared status line for pipeline messages | No; toasts otherwise |
+| Strata / PolyStrata, vLLM, KoboldCpp, bare llama-server | Coded handoff paths, untested | No |
+| Stock `stable-diffusion` extension | Not required; SillyAtelier uses the server routes directly | No |
 
-## Potentially compatible — untested
-
-These handoff engines are coded but were not exercised end to end: Strata /
-PolyStrata, vLLM, KoboldCpp (admin), and a bare llama-server (slot-only, no
-unload/wake routes). Select them through the generic Backend URL / Backend
-model / Backend key fields; the key is sent only to the engine, never to
-ComfyUI.
-
----
-
-## Current limitations
-
-- Chat-completion sources only; text-completion sources do not trigger the
-  prompt rewrite.
-- On Windows, Basalt's unload ends the engine and the chat KV with it; without
-  `--conversation-cache-disk-mib` the next turn re-prefills.
-- Reference bakes are extra ComfyUI runs and (by default) an extra LLM
-  description pass.
-- The `krea2` CLIP loader type is ComfyUI's own value and is unchanged.
-- Runtime-only ids from the pre-release name still say `krea2` in a few places
-  (DOM ids, event names); they are not persisted paths.
+Retired companions `SillyTavern-CharacterLoRA` (machinery absorbed) and
+`SillyTavern-Krea2Prompts` (replaced) should remain disabled. Re-enabling
+CharacterLoRA duplicates its UI blocks.
 
 ---
 
-## Development
+## Troubleshooting
+
+### Setup
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| Generation refuses with "not configured yet" | Set the ComfyUI URL and Workflow in Settings → ComfyUI. |
+| "ComfyUI is unreachable" and the image tool disappears | ComfyUI is not running or the URL is wrong. Start ComfyUI, check the URL, and refresh the workflow/model lists. |
+| Workflow fails naming a missing placeholder | The workflow uses `%width%`, `%height%`, `%steps%`, etc., and the corresponding setting is blank. Fill it in or remove the placeholder. |
+| Workflow rejected as invalid JSON | Export the workflow from ComfyUI with *Save (API)*, not the UI-graph export. |
+| Reference upload or sampling lists fail | Start ComfyUI with `--enable-cors-header`, or install the relay plugin. |
+| Reference bake fails with "Invalid image file" | The reference folder junction/symlink is on the wrong side. Keep the real folder under ComfyUI `input/` and the link under SillyTavern `user/images/`. |
+
+### Generation
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| "A SillyAtelier generation is already running" | One picture owns the pipeline. Wait for it, press Cancel in Compose, or run `/sillyatelier_cancel` from the chat. |
+| A generation is cancelled by itself | The chat changed while the picture was rendering. Runs belong to the chat they started in; start again in the intended chat. |
+| No image appears after a reply with every-reply on | ComfyUI was unreachable when the reply ended, the extension is disabled, or the model asked for a picture itself (the tool call wins). Check the Debug log. |
+| Model never calls the image tool | The chat backend does not advertise tool calling, or the tool switch is off. Enable tools/function calling in the chat-completion settings and enable the tool in SillyAtelier. |
+| Prompt missing a LoRA trigger | The LoRA path is outside the configured root folders, or its entry has no trigger keyword. Check the LoRA entry in the character editor or the always-on list. |
+| LoRA curation round not using library entries | The library is empty. Scan the disk or add a LoRA manually, then try again. |
+| Reference board does not pick up concepts | Label or aliases are not mentioned in the prompt, or the board switch is off. Pin the concept to force it into the next picture. |
+
+### Backend restoration
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| The LLM comes back cold and re-prefills after an image | The KV slot was not saved. For llama-swap, the entry needs `--slot-save-path` and a writable slot directory; a `501` on slot save is the tell. For Basalt on Windows, pass `--conversation-cache-disk-mib`. |
+| llama-swap unload failed | The backend URL or engine selection is wrong, or the service is unreachable from SillyTavern's server. Check the relay plugin and the handoff status line. |
+| Basalt load fails with 401 | The Basalt API key in Settings → Backends is wrong. |
+| Basalt says 409 during unload | A request is still running or queued. Basalt refuses to unload while busy; the image then shares the card. Try again after the reply finishes. |
+| The next chat turn is slow or the model is asleep | Check the status line for "LLM asleep" / "wake failed". Restart the LLM backend or send a chat message; the next request cold-loads it. |
+| VRAM is not freed after the picture | ComfyUI's `/free` call was refused (usually missing `--enable-cors-header` without the relay plugin). Install the relay plugin or start ComfyUI with the flag. |
+
+---
+
+## Limitations and technical notes
+
+- **Chat-completion sources only.** Text-completion sources do not trigger the
+  SillyTavern request rebuild.
+- **One GPU, tested paths only.** The handoff was verified with llama.cpp via
+  llama-swap, Basalt direct, and Basalt via llama-swap. Strata / PolyStrata,
+  vLLM, KoboldCpp admin, and bare llama-server are coded but untested.
+- **Windows Basalt KV loss.** Unloading Basalt ends its engine on Windows; use
+  `--conversation-cache-disk-mib` for conversations of 8192 tokens or more.
+- **Extra LLM calls.** Every picture takes a writer round; reference bakes take
+  a description pass by default; the LoRA curation round is one more
+  completion; Echo renders N images for one prompt.
+- **Reference bakes cost renders.** Baking a concept is a separate ComfyUI run
+  at the configured short side.
+- **No image models included.** LoRAs, checkpoints, text encoders, VAE, and
+  workflows come from your own setup and remain your responsibility.
+- **SillyTavern version drift.** The extension relies on SillyTavern's
+  chat-completion request rebuild, extension settings, chat metadata, and
+  `/api/sd/comfy/*` routes.
+- **Runtime-only pre-release names.** Some DOM ids and event names still say
+  `krea2` (for example `#krea2_gen_*`, `krea2lora:*` events); ComfyUI's
+  `CLIPLoader` `type: krea2` is ComfyUI's own value. These are not persisted
+  paths. Data migration on legacy installs is handled by the relay plugin's
+  one-time `/migrate` route and read aliases.
+
+### Security considerations
+
+- The relay plugin accepts loopback targets only (`127.0.0.1`, `localhost`,
+  `::1`), `GET` and `POST` only, does not follow redirects, and caps timeouts at
+  five minutes. All routes sit behind SillyTavern's normal login and CSRF
+  middleware.
+- Backend API keys are sent only to the selected handoff engine, never to
+  ComfyUI.
+- The Debug log stays in memory in the page; Copy log puts it on the clipboard
+  or downloads it. Treat that snapshot as sensitive if it contains private chat
+  or prompts.
+- Reference images and generated pictures are stored in SillyTavern's user
+  folders and, for references, mirrored to ComfyUI's input folder.
+
+<details>
+<summary>Development and repository layout</summary>
 
 - Unit tests: `node --test test/*.test.mjs` (Node 20+; 454 tests, no test
   dependencies).
 - UI harness: `node test/build-ui-harness.mjs --st-public=<SillyTavern>/public`
-  writes `test/ui-harness.html`, which loads the real modules and style
+  writes `test/ui-harness.html`, which loads the real modules and styles
   against a stub SillyTavern page.
-- Layout: `index.js` (pipeline and wiring), `prompt.js` (request building),
-  `graph.js` (workflow placeholders, refs wiring, seed logic), `sampling.js`
-  (sampler overrides), `vram.js` (VRAM handoff), `auto.js` (every-reply
-  gates), `refs.js` (reference board), `charlora.js` + `lora-library.js`
-  (LoRA machinery), `atelier.js` + `compose-ui.js` + `*-ui.js` (shell and
-  sections), `server-plugin/sillyatelier-relay/` (optional ST plugin),
+- Layout: `index.js` (pipeline and wiring), `prompt.js` (writer request
+  building), `graph.js` (workflow placeholders, reference wiring, seed logic),
+  `sampling.js` (sampler overrides), `vram.js` (VRAM handoff), `auto.js`
+  (every-reply gates), `refs.js` (reference board), `charlora.js` +
+  `charlora-editor-ui.js` + `lora-library.js` + `lora-tools.js` (LoRA
+  machinery), `atelier.js` + `compose-ui.js` + `*-ui.js` (shell and sections),
+  `server-plugin/sillyatelier-relay/` (optional SillyTavern plugin),
   `comfy/nodes/krea2_refs/` (optional ComfyUI node pack).
-- Legacy pre-release names (`Krea2Gen`, `krea2_gen`, `krea2refs`, …) keep
-  working through read aliases and the relay plugin's one-time migration.
+- Legacy pre-release names (`Krea2Gen`, `krea2_gen`, `krea2refs`, and others)
+  keep working through read aliases and the relay plugin's one-time migration.
+- License: GPL-3.0 (see `LICENSE`).
+
+</details>
