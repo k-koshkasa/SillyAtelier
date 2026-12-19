@@ -6,16 +6,14 @@ SillyTavern image orchestration framework for a self-hosted LLM + self-hosted
 ComfyUI image diffusion running off a single GPU. The chat LLM interprets the
 scene and writes the diffusion prompt, SillyAtelier turns those decisions into
 the configured ComfyUI workflow, ComfyUI renders, and a VRAM handoff swaps the
-GPU between the LLM and the diffusion stack and back. You stay in one interface.
+GPU between the LLM and the diffusion stack and back. You spin up your backends,
+then stay in one interface.
 
 SillyAtelier does not bundle models, LoRAs, samplers, or image capability your
 local backend lacks. It ships one starting Krea 2 workflow that you point at
 your own model files.
 
 ![SillyAtelier Compose panel and the generated image attached to the chat reply](assets/SA-img-1.png)
-
-- Version 1.21.0 · 459 unit tests (maintained outside this repository) · no
-  runtime dependencies beyond SillyTavern itself.
 
 ## Contents
 
