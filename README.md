@@ -11,9 +11,6 @@ between SillyTavern, your LLM backend, and ComfyUI. It ships one starting
 workflow (a Krea 2 text-to-image graph) that you point at your own model files,
 and you still provide and maintain the models, LoRAs, and local services.
 
-- Version 1.21.0 · 459 unit tests (maintained outside this repository) · no
-  runtime dependencies beyond SillyTavern itself.
-
 ---
 
 ## Contents
