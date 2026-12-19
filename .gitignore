@@ -1,0 +1,10 @@
+# Python bytecode (comfy/nodes/krea2_refs is a ComfyUI node pack)
+__pycache__/
+*.py[cod]
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.log

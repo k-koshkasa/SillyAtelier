@@ -1,0 +1,210 @@
+/* Krea 2 Atelier — "Adaptive" skin
+ *
+ * Not a fixed palette: adaptive-skin.js derives every --k2a-* colour from the
+ * active SillyTavern theme (--SmartThemeBodyColor, --SmartThemeBlurTintColor,
+ * --SmartThemeQuoteColor, …) and writes them inline on the Atelier root
+ * (#krea2_atelier) when data-k2a-skin="adaptive". Fonts, spacing and layout are
+ * unchanged. This file only re-points the handful of structural colours that
+ * the editorial sheet hardcodes (rail gradient, main surface, scrim, seal).
+ */
+
+body[data-k2a-skin="adaptive"] .k2a-overlay,
+.k2a-overlay[data-skin="adaptive"] {
+    color: var(--k2a-ink);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-scrim,
+.k2a-overlay[data-skin="adaptive"] .k2a-scrim {
+    background:
+        radial-gradient(90% 70% at 78% 0%, rgba(var(--k2a-accent-rgb, 166, 124, 53), .22), transparent 65%),
+        radial-gradient(70% 80% at 10% 100%, rgba(var(--k2a-ink-rgb, 34, 28, 22), .18), transparent 60%),
+        rgba(var(--k2a-scrim-rgb, 16, 12, 8), .64);
+    backdrop-filter: blur(12px) saturate(.92);
+    -webkit-backdrop-filter: blur(12px) saturate(.92);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-frame,
+.k2a-overlay[data-skin="adaptive"] .k2a-frame {
+    background: var(--k2a-paper);
+    box-shadow:
+        0 42px 100px -32px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .72),
+        0 6px 22px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .22),
+        inset 0 0 0 1px rgba(var(--k2a-ink-rgb, 34, 28, 22), .08);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-grain,
+.k2a-overlay[data-skin="adaptive"] .k2a-grain {
+    opacity: .03;
+}
+
+/* ----------------------------- main desk ----------------------------- */
+body[data-k2a-skin="adaptive"] .k2a-main,
+.k2a-overlay[data-skin="adaptive"] .k2a-main {
+    background: linear-gradient(160deg, var(--k2a-paper-grad-a, #fbf5e9) 0%, var(--k2a-paper-grad-b, #f4ecdc) 56%, var(--k2a-paper-grad-c, #efe5d2) 100%);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-heading,
+.k2a-overlay[data-skin="adaptive"] .k2a-heading {
+    color: var(--k2a-ink);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-btn-primary,
+.k2a-overlay[data-skin="adaptive"] .k2a-btn-primary {
+    background: var(--k2a-ink);
+    color: var(--k2a-paper);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-btn-primary:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-btn-primary:hover {
+    background: var(--k2a-sage);
+    color: var(--k2a-on-accent, #fffdf7);
+}
+
+/* The primary button flips to a light pill on dark themes (ink over paper), so
+ * the orb's hardcoded cream tint would vanish; derive it from the theme paper. */
+body[data-k2a-skin="adaptive"] .k2a-btn-primary .k2a-btn-orb,
+.k2a-overlay[data-skin="adaptive"] .k2a-btn-primary .k2a-btn-orb {
+    background: color-mix(in srgb, var(--k2a-paper) 16%, transparent);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-btn-primary:hover .k2a-btn-orb,
+.k2a-overlay[data-skin="adaptive"] .k2a-btn-primary:hover .k2a-btn-orb {
+    background: color-mix(in srgb, var(--k2a-paper) 26%, transparent);
+}
+
+/* ----------------------------- compose recipes ----------------------------- */
+/* The editorial sheet fades each recipe card into a hardcoded warm cream; on a
+ * dark ST theme that stop turns every card into a black-to-white gradient bar.
+ * Adaptive drops the fade: a flat surface takes a hint of the recipe's own
+ * accent (sage / slate / ochre / plum / terracotta), so the eight buttons stay
+ * distinguishable without any tonal gradient. */
+body[data-k2a-skin="adaptive"] .k2a-recipe,
+.k2a-overlay[data-skin="adaptive"] .k2a-recipe {
+    background: var(--k2a-card);
+    background: color-mix(in srgb, var(--recipe-c) 8%, var(--k2a-card));
+    box-shadow:
+        inset 0 0 0 1px var(--k2a-line),
+        0 10px 22px -20px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .55);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-recipe:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-recipe:hover {
+    background: color-mix(in srgb, var(--recipe-c) 15%, var(--k2a-card));
+    box-shadow:
+        inset 0 0 0 1px var(--k2a-line-2),
+        0 18px 30px -22px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .65);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-card-core,
+.k2a-overlay[data-skin="adaptive"] .k2a-card-core {
+    box-shadow:
+        inset 0 1px 0 rgba(var(--k2a-ink-rgb, 34, 28, 22), .07),
+        0 12px 28px -20px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .5);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-lib-card.is-off .k2a-lib-core,
+.k2a-overlay[data-skin="adaptive"] .k2a-lib-card.is-off .k2a-lib-core {
+    background: var(--k2a-card-soft);
+    box-shadow: inset 0 0 0 1px var(--k2a-line);
+}
+
+/* ----------------------------- dark rail ----------------------------- */
+body[data-k2a-skin="adaptive"] .k2a-rail,
+.k2a-overlay[data-skin="adaptive"] .k2a-rail {
+    background: linear-gradient(165deg, var(--k2a-rail-a, #251e17) 0%, var(--k2a-rail-b, #17130f) 58%, var(--k2a-rail-c, #201912) 100%);
+    color: var(--k2a-rail-ink, #efe4d1);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-brand-rule,
+.k2a-overlay[data-skin="adaptive"] .k2a-brand-rule {
+    color: rgba(var(--k2a-rail-ink-rgb, 239, 228, 209), .55);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-brand-name,
+.k2a-overlay[data-skin="adaptive"] .k2a-brand-name {
+    color: var(--k2a-rail-ink, #f8efdf);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-seal,
+.k2a-overlay[data-skin="adaptive"] .k2a-seal {
+    background: linear-gradient(160deg, var(--k2a-card, #fffdf7), var(--k2a-paper-3, #eadfc8));
+    color: var(--k2a-espresso, #1b1611);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-navitem,
+.k2a-overlay[data-skin="adaptive"] .k2a-navitem {
+    color: rgba(var(--k2a-rail-ink-rgb, 239, 228, 209), .62);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-navitem:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-navitem:hover {
+    color: var(--k2a-rail-ink, #f8efdf);
+    background: rgba(var(--k2a-rail-ink-rgb, 246, 237, 220), .08);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-navitem.is-active,
+.k2a-overlay[data-skin="adaptive"] .k2a-navitem.is-active {
+    background: var(--k2a-paper);
+    color: var(--k2a-ink);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-navitem-icon,
+.k2a-overlay[data-skin="adaptive"] .k2a-navitem-icon {
+    background: rgba(var(--k2a-rail-ink-rgb, 246, 237, 220), .08);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-rail-foot,
+.k2a-overlay[data-skin="adaptive"] .k2a-rail-foot {
+    border-top-color: rgba(var(--k2a-rail-ink-rgb, 246, 237, 220), .14);
+    color: rgba(var(--k2a-rail-ink-rgb, 239, 228, 209), .42);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-rail .k2a-navitem.is-active .k2a-navitem-icon,
+.k2a-overlay[data-skin="adaptive"] .k2a-rail .k2a-navitem.is-active .k2a-navitem-icon {
+    background: var(--k2a-sage);
+    color: var(--k2a-on-accent, #fffdf7);
+}
+
+/* ----------------------------- controls ----------------------------- */
+body[data-k2a-skin="adaptive"] .k2a-iconbtn,
+.k2a-overlay[data-skin="adaptive"] .k2a-iconbtn {
+    color: var(--k2a-ink-3);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-iconbtn:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-iconbtn:hover {
+    background: rgba(var(--k2a-ink-rgb, 34, 28, 22), .07);
+    color: var(--k2a-ink);
+    box-shadow: inset 0 0 0 1px var(--k2a-line);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-close:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-close:hover {
+    background: rgba(var(--k2a-ink-rgb, 34, 28, 22), .09);
+    color: var(--k2a-red, #a84b3b);
+    box-shadow: inset 0 0 0 1px var(--k2a-line-2);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-skinbtn,
+.k2a-overlay[data-skin="adaptive"] .k2a-skinbtn {
+    color: var(--k2a-sage);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-dockbtn,
+.k2a-overlay[data-skin="adaptive"] .k2a-dockbtn {
+    background: var(--k2a-sage);
+    color: var(--k2a-on-accent, #fffdf7);
+    box-shadow: 0 8px 18px -10px rgba(var(--k2a-scrim-rgb, 16, 12, 8), .6);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-dockbtn:hover,
+.k2a-overlay[data-skin="adaptive"] .k2a-dockbtn:hover {
+    background: var(--k2a-sage);
+    color: var(--k2a-on-accent, #fffdf7);
+    filter: brightness(1.08);
+}
+
+body[data-k2a-skin="adaptive"] .k2a-sidebtn,
+.k2a-overlay[data-skin="adaptive"] .k2a-sidebtn {
+    color: var(--k2a-ink-2);
+}
